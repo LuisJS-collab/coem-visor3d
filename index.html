@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oficina COEM 3D</title>
+<style>
+  :root{--bg:#eef1f4;--panel:#ffffff;--ink:#1d2329;--mute:#5d6873;--line:#d5dbe1;--acc:#c4572a}
+  @media (prefers-color-scheme:dark){:root{--bg:#15191d;--panel:#1f252b;--ink:#e8ecef;--mute:#9aa6b1;--line:#333c45}}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+  #ui{position:absolute;top:12px;left:12px;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;width:250px;max-width:calc(100vw - 52px);max-height:calc(100vh - 24px);overflow-y:auto}
+  #ui h1{font-size:15px;margin:0 0 2px;font-weight:600}
+  #ui .sub{color:var(--mute);font-size:12px;margin-bottom:10px}
+  #ui button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;cursor:pointer;margin:0 4px 6px 0}
+  #ui button:hover{border-color:var(--acc)}
+  #ui label{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}
+  #ui input[type=range]{flex:1}
+  #ui .rooms{margin-top:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--mute);max-height:34vh;overflow:auto}
+  #ui .rooms div{display:flex;justify-content:space-between;gap:8px;padding:1px 0}
+  @media (max-width:900px){#ui .rooms{display:none}#ui{width:auto}}
+  .lbl.puesto{background:#1d4ed8;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px}
+  .lbl.puesto b{background:#fff;color:#1d4ed8;border-radius:50%;padding:0 5px;margin-right:3px}
+  .lbl{font:600 12px system-ui,Arial;color:#1d2329;background:rgba(255,255,255,.88);padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;text-align:center}
+  .lbl small{display:block;font-weight:400;color:#5d6873}
+  .wleg{margin-top:4px;font-size:11px;color:var(--mute)}
+  .wtit{margin-top:8px;font-weight:600;font-size:12px}
+  .lbl.zona{background:rgba(127,29,29,.88);color:#fff}
+  .lbl.zona small{color:#fecaca}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+  .wleg .bar{display:flex;height:9px;border-radius:3px;overflow:hidden;margin:4px 0 2px}
+  .wleg .bar span{flex:1}
+  .wleg .ticks{display:flex;justify-content:space-between}
+  #ui details{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+  #ui details:first-of-type{margin-top:10px}
+  #ui summary{cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;align-items:center;gap:6px}
+  #ui summary::-webkit-details-marker{display:none}
+  #ui summary::before{content:'▸';font-size:10px;color:var(--mute)}
+  #ui details[open]>summary::before{content:'▾'}
+  #ui details>summary{margin:0 0 6px}
+  #ui details details{border-top:none;margin-top:4px;padding-top:0}
+  #ui details details>summary{font-size:12px;font-weight:500;color:var(--mute)}
+  #ui .views{margin-bottom:8px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Oficina Constructora COEM</h1>
+  <div class="sub" id="sub"></div>
+  <div class="views"><button id="v3d">Vista 3D</button><button id="vtop">Planta</button><button id="vwalk">Recepción</button></div>
+
+  <details open>
+    <summary>Mostrar</summary>
+    <label><input type="checkbox" id="cf" checked> Mobiliario</label>
+    <label><input type="checkbox" id="cl" checked> Etiquetas</label>
+    <label><input type="checkbox" id="cnpc" checked> Personas</label>
+    <label><input type="checkbox" id="csom"> Sombras</label>
+    <label>Muros <input type="range" id="wh" min="0.3" max="1" step="0.05" value="1"></label>
+  </details>
+
+  <details open>
+    <summary>Wi-Fi</summary>
+    <label><input type="checkbox" id="c24" checked> <span class="sw" style="background:#38bdf8"></span>2.4 GHz</label>
+    <label><input type="checkbox" id="c5" checked> <span class="sw" style="background:#f472b6"></span>5 GHz</label>
+    <label><input type="checkbox" id="cre"> Longitud de onda real (12.5 / 5.5 cm)</label>
+    <label title="Congela las ondas en un solo corte a 1 m para leer la pérdida por muro"><input type="checkbox" id="best"> Ondas congeladas (corte a 1 m)</label>
+    <label>Brillo <input type="range" id="bri" min="0.1" max="1.6" step="0.05" value="1"></label>
+    <label id="lvel">Velocidad <input type="range" id="vel" min="0.2" max="3" step="0.1" value="1"></label>
+    <details>
+      <summary>Ficha de los módems y carga</summary>
+      <div class="wtit">Módems Wi-Fi</div>
+      <div id="wleg" class="wleg"></div>
+    </details>
+  </details>
+
+  <details>
+    <summary>Rendimiento</summary>
+    <label>Calidad <select id="qsel"><option value="alta" selected>Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></label>
+    <div class="wleg" id="perf">midiendo…</div>
+  </details>
+
+  <button id="glb">Exportar GLB</button>
+
+  <details>
+    <summary>Áreas (m²)</summary>
+    <div class="rooms" id="rooms"></div>
+  </details>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const M = {"meta": {"proyecto": "Oficina Constructora COEM", "unidad": "m", "altura": 2.7, "h_puerta": 2.1, "total_x": 16.92, "total_y": 14.78, "fuente": "Plano_COEM_editable.pptx"}, "rooms": [{"code": "A", "name": "Salon de reuniones", "x0": 2.01, "y0": 9.93, "x1": 5.64, "y1": 14.78, "w": 3.63, "d": 4.85, "area": 17.61, "w_libre": 3.43, "d_libre": 4.65, "area_libre": 15.92}, {"code": "B", "name": "Recepcion / Entrada", "x0": 5.64, "y0": 10.36, "x1": 9.93, "y1": 14.78, "w": 4.29, "d": 4.42, "area": 18.96, "w_libre": 4.09, "d_libre": 4.22, "area_libre": 17.23}, {"code": "C", "name": "Oficina Carlos Falcon", "x0": 9.93, "y0": 10.36, "x1": 13.69, "y1": 14.78, "w": 3.76, "d": 4.42, "area": 16.62, "w_libre": 3.56, "d_libre": 4.22, "area_libre": 15.0}, {"code": "D", "name": "Cuarto del inversor", "x0": 0.0, "y0": 8.76, "x1": 2.01, "y1": 10.87, "w": 2.01, "d": 2.11, "area": 4.24, "w_libre": 1.81, "d_libre": 1.91, "area_libre": 3.45}, {"code": "E", "name": "Cocina", "x0": 2.01, "y0": 5.56, "x1": 5.64, "y1": 9.93, "w": 3.63, "d": 4.37, "area": 15.86, "w_libre": 3.43, "d_libre": 4.17, "area_libre": 14.28}, {"code": "F", "name": "Area de trabajo", "x0": 5.64, "y0": 2.13, "x1": 9.93, "y1": 10.36, "w": 4.29, "d": 8.23, "area": 35.31, "w_libre": 4.09, "d_libre": 8.03, "area_libre": 32.8}, {"code": "J", "name": "Oficina Mortimer Echavarria", "x0": 9.93, "y0": 0.51, "x1": 13.69, "y1": 5.0, "w": 3.76, "d": 4.49, "area": 16.88, "w_libre": 3.56, "d_libre": 4.29, "area_libre": 15.25}, {"code": "J2", "name": "Oficina Mortimer (escalon)", "x0": 9.93, "y0": 0.0, "x1": 13.69, "y1": 0.51, "w": 3.76, "d": 0.51, "area": 1.92, "w_libre": 3.56, "d_libre": 0.31, "area_libre": 1.09}, {"code": "GM", "name": "Bano Mortimer Echavarria", "x0": 13.69, "y0": 0.51, "x1": 16.92, "y1": 5.0, "w": 3.23, "d": 4.49, "area": 14.5, "w_libre": 3.03, "d_libre": 4.29, "area_libre": 12.98}, {"code": "P", "name": "Paso", "x0": 9.93, "y0": 5.0, "x1": 11.68, "y1": 6.25, "w": 1.75, "d": 1.25, "area": 2.19, "w_libre": 1.55, "d_libre": 1.05, "area_libre": 1.62}, {"code": "H", "name": "Bano de empleados", "x0": 9.93, "y0": 6.25, "x1": 11.68, "y1": 7.32, "w": 1.75, "d": 1.07, "area": 1.87, "w_libre": 1.55, "d_libre": 0.87, "area_libre": 1.34}, {"code": "G", "name": "Bano Carlos Falcon", "x0": 9.93, "y0": 7.32, "x1": 11.68, "y1": 10.36, "w": 1.75, "d": 3.04, "area": 5.32, "w_libre": 1.55, "d_libre": 2.84, "area_libre": 4.39}, {"code": "GA", "name": "Bano Alexander Rivas", "x0": 11.68, "y0": 7.32, "x1": 13.44, "y1": 10.36, "w": 1.76, "d": 3.04, "area": 5.35, "w_libre": 1.56, "d_libre": 2.84, "area_libre": 4.42}, {"code": "I", "name": "Oficina Alexander Rivas", "x0": 11.68, "y0": 5.0, "x1": 16.92, "y1": 7.32, "w": 5.24, "d": 2.32, "area": 12.16, "w_libre": 5.04, "d_libre": 2.12, "area_libre": 10.66}], "walls": [{"id": "M1", "ax": 2.01, "ay": 9.93, "bx": 5.64, "by": 9.93, "L": 3.63, "ux": 1, "uy": 0, "t": 0.2032, "ext": false, "vanos": []}, {"id": "M2", "ax": 2.01, "ay": 14.78, "bx": 13.69, "by": 14.78, "L": 11.68, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": [{"d0": 5.28, "d1": 6.27, "w": 0.99, "k": "door", "tipo": "entrada", "name": "Puerta principal", "side": -1, "hinge": "fin", "sill": 0.9, "top": 2.1}]}, {"id": "M3", "ax": 2.01, "ay": 5.56, "bx": 2.01, "by": 8.76, "L": 3.2, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M4", "ax": 2.01, "ay": 8.76, "bx": 2.01, "by": 10.87, "L": 2.11, "ux": 0, "uy": 1, "t": 0.2032, "ext": false, "vanos": [{"d0": 1.32, "d1": 2.03, "w": 0.71, "k": "door", "tipo": "interior", "name": "Puerta inversor", "side": 1, "hinge": "fin", "sill": 0.9, "top": 2.1}]}, {"id": "M5", "ax": 2.01, "ay": 10.87, "bx": 2.01, "by": 14.78, "L": 3.91, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M6", "ax": 5.64, "ay": 2.13, "bx": 5.64, "by": 5.56, "L": 3.43, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M7", "ax": 5.64, "ay": 5.56, "bx": 5.64, "by": 14.78, "L": 9.22, "ux": 0, "uy": 1, "t": 0.2032, "ext": false, "vanos": [{"d0": 1.11, "d1": 1.97, "w": 0.86, "k": "door", "tipo": "interior", "name": "Puerta Cocina", "side": 1, "hinge": "inicio", "sill": 0.9, "top": 2.1}, {"d0": 7.01, "d1": 7.9, "w": 0.89, "k": "door", "tipo": "cristal", "name": "Cristal Recepcion-Salon", "side": 1, "hinge": "fin", "sill": 0.9, "top": 2.1}]}, {"id": "M8", "ax": 5.64, "ay": 10.36, "bx": 13.44, "by": 10.36, "L": 7.8, "ux": 1, "uy": 0, "t": 0.2032, "ext": false, "vanos": [{"d0": 3.25, "d1": 4.15, "w": 0.9, "k": "door", "tipo": "cristal", "name": "Cristal Recepcion-Trabajo", "side": -1, "hinge": "fin", "sill": 0.9, "top": 2.1}, {"d0": 4.47, "d1": 5.31, "w": 0.84, "k": "door", "tipo": "interior", "name": "Puerta Bano Carlos", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M9", "ax": 13.44, "ay": 10.36, "bx": 13.69, "by": 10.36, "L": 0.25, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M10", "ax": 9.93, "ay": 0.0, "bx": 9.93, "by": 2.13, "L": 2.13, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M11", "ax": 9.93, "ay": 2.13, "bx": 9.93, "by": 14.78, "L": 12.65, "ux": 0, "uy": 1, "t": 0.2032, "ext": false, "vanos": [{"d0": 3.12, "d1": 4.0, "w": 0.88, "k": "door", "tipo": "interior", "name": "Puerta Trabajo-Paso", "side": -1, "hinge": "fin", "sill": 0.9, "top": 2.1}, {"d0": 4.3, "d1": 5.01, "w": 0.71, "k": "door", "tipo": "interior", "name": "Puerta Bano H", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}, {"d0": 8.44, "d1": 9.44, "w": 1.0, "k": "door", "tipo": "cristal", "name": "Cristal Recepcion-Carlos", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M12", "ax": 13.69, "ay": 0.0, "bx": 13.69, "by": 0.51, "L": 0.51, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M13", "ax": 13.69, "ay": 0.51, "bx": 13.69, "by": 5.0, "L": 4.49, "ux": 0, "uy": 1, "t": 0.2032, "ext": false, "vanos": [{"d0": 0.2, "d1": 1.08, "w": 0.88, "k": "door", "tipo": "interior", "name": "Puerta Bano Mortimer", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M14", "ax": 13.69, "ay": 10.36, "bx": 13.69, "by": 14.78, "L": 4.42, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M15", "ax": 0.0, "ay": 8.76, "bx": 2.01, "by": 8.76, "L": 2.01, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M16", "ax": 0.0, "ay": 10.87, "bx": 2.01, "by": 10.87, "L": 2.01, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M17", "ax": 0.0, "ay": 8.76, "bx": 0.0, "by": 10.87, "L": 2.11, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M18", "ax": 2.01, "ay": 5.56, "bx": 5.64, "by": 5.56, "L": 3.63, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M19", "ax": 5.64, "ay": 2.13, "bx": 9.93, "by": 2.13, "L": 4.29, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": [{"d0": 0.53, "d1": 3.71, "w": 3.18, "k": "door", "tipo": "corrediza", "name": "Corrediza a terraza?", "side": 1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M20", "ax": 13.69, "ay": 0.51, "bx": 16.92, "by": 0.51, "L": 3.23, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M21", "ax": 9.93, "ay": 5.0, "bx": 16.92, "by": 5.0, "L": 6.99, "ux": 1, "uy": 0, "t": 0.2032, "ext": false, "vanos": [{"d0": 0.59, "d1": 1.48, "w": 0.89, "k": "door", "tipo": "interior", "name": "Puerta Oficina J", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M22", "ax": 9.93, "ay": 0.0, "bx": 13.69, "by": 0.0, "L": 3.76, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M23", "ax": 16.92, "ay": 0.51, "bx": 16.92, "by": 7.32, "L": 6.81, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M24", "ax": 9.93, "ay": 6.25, "bx": 11.68, "by": 6.25, "L": 1.75, "ux": 1, "uy": 0, "t": 0.2032, "ext": false, "vanos": []}, {"id": "M25", "ax": 11.68, "ay": 5.0, "bx": 11.68, "by": 10.36, "L": 5.36, "ux": 0, "uy": 1, "t": 0.2032, "ext": false, "vanos": [{"d0": 0.25, "d1": 1.13, "w": 0.88, "k": "door", "tipo": "interior", "name": "Puerta Paso-Oficina I", "side": -1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M26", "ax": 9.93, "ay": 7.32, "bx": 13.44, "by": 7.32, "L": 3.51, "ux": 1, "uy": 0, "t": 0.2032, "ext": false, "vanos": [{"d0": 1.88, "d1": 2.78, "w": 0.9, "k": "door", "tipo": "interior", "name": "Puerta Bano Alexander", "side": 1, "hinge": "inicio", "sill": 0.9, "top": 2.1}]}, {"id": "M27", "ax": 13.44, "ay": 7.32, "bx": 16.92, "by": 7.32, "L": 3.48, "ux": 1, "uy": 0, "t": 0.2032, "ext": true, "vanos": []}, {"id": "M28", "ax": 13.44, "ay": 7.32, "bx": 13.44, "by": 10.36, "L": 3.04, "ux": 0, "uy": 1, "t": 0.2032, "ext": true, "vanos": []}], "furniture": [{"t": "mesa", "name": "Mesa de reuniones", "w": 1.06, "d": 2.44, "h": 0.75, "cx": 3.67, "cy": 12.36, "rot": 0}, {"t": "silla", "name": "Silla 1 Mesa de reuniones", "w": 0.46, "d": 0.45, "h": 0.9, "cx": 2.86, "cy": 11.545, "rot": 270.0}, {"t": "silla", "name": "Silla 2 Mesa de reuniones", "w": 0.46, "d": 0.45, "h": 0.9, "cx": 4.48, "cy": 11.545, "rot": 90.0}, {"t": "silla", "name": "Silla 3 Mesa de reuniones", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 2.86, "cy": 12.36, "rot": 270.0}, {"t": "silla", "name": "Silla 4 Mesa de reuniones", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 4.48, "cy": 12.36, "rot": 90.0}, {"t": "silla", "name": "Silla 5 Mesa de reuniones", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 2.86, "cy": 13.17, "rot": 270.0}, {"t": "silla", "name": "Silla 6 Mesa de reuniones", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 4.48, "cy": 13.17, "rot": 90.0}, {"t": "silla", "name": "Silla 7 Mesa de reuniones", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 3.67, "cy": 10.86, "rot": 0}, {"t": "mesa", "name": "Mesa de trabajo", "w": 1.4, "d": 6.08, "h": 0.75, "cx": 7.9, "cy": 6.14, "rot": 0}, {"t": "silla", "name": "Silla 8 Mesa de reuniones", "w": 0.46, "d": 0.45, "h": 0.9, "cx": 3.67, "cy": 13.855, "rot": 180.0}, {"t": "silla", "name": "Silla 1 Mesa de trabajo", "w": 0.45, "d": 0.46, "h": 0.9, "cx": 6.975, "cy": 4.16, "rot": 270.0}, {"t": "silla", "name": "Silla 2 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 8.83, "cy": 4.16, "rot": 90.0}, {"t": "silla", "name": "Silla 3 Mesa de trabajo", "w": 0.45, "d": 0.46, "h": 0.9, "cx": 6.975, "cy": 5.48, "rot": 270.0}, {"t": "silla", "name": "Silla 4 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 8.83, "cy": 5.48, "rot": 90.0}, {"t": "silla", "name": "Silla 5 Mesa de trabajo", "w": 0.45, "d": 0.46, "h": 0.9, "cx": 6.975, "cy": 6.8, "rot": 270.0}, {"t": "silla", "name": "Silla 6 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 8.83, "cy": 6.8, "rot": 90.0}, {"t": "silla", "name": "Silla 7 Mesa de trabajo", "w": 0.45, "d": 0.46, "h": 0.9, "cx": 6.975, "cy": 8.12, "rot": 270.0}, {"t": "silla", "name": "Silla 8 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 8.83, "cy": 8.12, "rot": 90.0}, {"t": "silla", "name": "Silla 9 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 7.9, "cy": 2.79, "rot": 0}, {"t": "silla", "name": "Silla 10 Mesa de trabajo", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 7.9, "cy": 9.49, "rot": 180.0}, {"t": "archivo", "name": "Mueble pequeno area de trabajo", "w": 0.48, "d": 1.55, "h": 0.9, "cx": 6.01, "cy": 8.525, "rot": 0}, {"t": "escritorio", "name": "Escritorio Carlos", "w": 1.53, "d": 0.76, "h": 0.75, "cx": 12.585, "cy": 12.5, "rot": 0}, {"t": "silla", "name": "Silla Carlos", "w": 0.51, "d": 0.51, "h": 0.9, "cx": 12.585, "cy": 13.205, "rot": 180.0}, {"t": "escritorio", "name": "Escritorio Mortimer", "w": 1.52, "d": 0.77, "h": 0.75, "cx": 11.4, "cy": 2.535, "rot": 0}, {"t": "silla", "name": "Silla Mortimer", "w": 0.51, "d": 0.51, "h": 0.9, "cx": 11.305, "cy": 1.825, "rot": 0}, {"t": "escritorio", "name": "Escritorio Alexander", "w": 1.52, "d": 0.76, "h": 0.75, "cx": 15.45, "cy": 5.96, "rot": 0}, {"t": "silla", "name": "Silla Alexander", "w": 0.51, "d": 0.51, "h": 0.9, "cx": 15.625, "cy": 6.635, "rot": 180.0}, {"t": "counter", "name": "Escritorio recepcion", "w": 2.21, "d": 0.48, "h": 1.05, "cx": 6.845, "cy": 12.0, "rot": 0}, {"t": "archivo", "name": "Mueble pequeno area de trabajo", "w": 0.45, "d": 2.5, "h": 0.9, "cx": 9.525, "cy": 3.57, "rot": 0}, {"t": "escritorio", "name": "Escritorio Alexander", "w": 1.52, "d": 0.54, "h": 0.75, "cx": 16.48, "cy": 6.34, "rot": 90.0}, {"t": "escritorio", "name": "Escritorio Mortimer", "w": 2.05, "d": 0.6, "h": 0.75, "cx": 10.345, "cy": 1.89, "rot": 270.0}, {"t": "modem", "name": "Modem 1 area de trabajo", "w": 0.3, "d": 0.3, "h": 0.2, "cx": 6.01, "cy": 9.03, "rot": 0}, {"t": "archivo", "name": "Mueble pequeno area de trabajo", "w": 0.49, "d": 1.55, "h": 0.9, "cx": 14.415, "cy": 6.975, "rot": 90.0}, {"t": "modem", "name": "Modem 2 Hikvision DS-3WR12GC Alexander", "w": 0.3, "d": 0.31, "h": 0.2, "cx": 13.94, "cy": 6.985, "rot": 0}, {"t": "tv", "name": "TV Samsung 55 Salon de reuniones (COEM-0029)", "w": 1.22, "d": 0.07, "h": 0.707, "cx": 3.67, "cy": 10.065, "rot": 0}, {"t": "tv", "name": "TV Samsung 43 Oficina Mortimer (COEM-0031)", "w": 0.96, "d": 0.06, "h": 0.707, "cx": 12.57, "cy": 4.87, "rot": 0}, {"t": "impresora", "name": "Epson L15150 (C753B)", "w": 0.51, "d": 0.5, "h": 0.35, "cx": 9.525, "cy": 2.59, "rot": 0}, {"t": "impresora", "name": "Ricoh MP C3504ex", "w": 0.59, "d": 0.69, "h": 0.35, "cx": 6.105, "cy": 9.945, "rot": 270.0}, {"t": "impresora", "name": "HP Smart Tank 790", "w": 0.43, "d": 0.36, "h": 0.35, "cx": 8.375, "cy": 8.99, "rot": 0}, {"t": "puesto", "name": "Puesto 1 Airam Medrano", "w": 0.3, "d": 0.31, "h": 0.75, "cx": 7.9, "cy": 2.435, "rot": 0}, {"t": "puesto", "name": "Puesto 2 Mabel Familia", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 6.62, "cy": 4.16, "rot": 0}, {"t": "puesto", "name": "Puesto 3 Stiven Rosario", "w": 0.31, "d": 0.3, "h": 0.75, "cx": 9.185, "cy": 4.16, "rot": 0}, {"t": "puesto", "name": "Puesto 4 Ahira Reyes", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 6.62, "cy": 5.48, "rot": 0}, {"t": "puesto", "name": "Puesto 5 Miguel De la Rosa", "w": 0.31, "d": 0.3, "h": 0.75, "cx": 9.185, "cy": 5.48, "rot": 0}, {"t": "puesto", "name": "Puesto 6 Juan Martinez", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 6.62, "cy": 6.8, "rot": 0}, {"t": "puesto", "name": "Puesto 7 Luis Suero", "w": 0.31, "d": 0.3, "h": 0.75, "cx": 9.185, "cy": 6.8, "rot": 0}, {"t": "puesto", "name": "Puesto 8 Juan Luciano", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 6.62, "cy": 8.12, "rot": 0}, {"t": "puesto", "name": "Puesto 9 Eduardo Sanchez", "w": 0.31, "d": 0.3, "h": 0.75, "cx": 9.185, "cy": 8.12, "rot": 0}, {"t": "puesto", "name": "Puesto 10 Mabel Reyes", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 7.9, "cy": 9.84, "rot": 0}, {"t": "puesto", "name": "Puesto 11 Felix Ramirez", "w": 0.3, "d": 0.31, "h": 0.75, "cx": 6.34, "cy": 11.175, "rot": 0}, {"t": "puesto", "name": "Puesto 12 Carlos Falcon", "w": 0.31, "d": 0.31, "h": 0.75, "cx": 12.585, "cy": 13.565, "rot": 0}, {"t": "puesto", "name": "Puesto 13 Mortimer Echavarria", "w": 0.31, "d": 0.31, "h": 0.75, "cx": 11.305, "cy": 1.475, "rot": 0}, {"t": "puesto", "name": "Puesto 14 Alexander Rivas", "w": 0.3, "d": 0.3, "h": 0.75, "cx": 15.62, "cy": 6.99, "rot": 0}, {"t": "tope", "name": "Mostrador cocina", "w": 1.83, "d": 0.64, "h": 0.9, "cx": 3.635, "cy": 5.98, "rot": 0}, {"t": "celular", "name": "Celular de Maria", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 4.24, "cy": 5.985, "rot": 0}, {"t": "mesa", "name": "Mesa redonda Carlos", "w": 0.9, "d": 0.9, "h": 0.75, "cx": 10.9, "cy": 13.82, "rot": 0}, {"t": "silla", "name": "Silla mesa redonda Carlos 1", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 10.9, "cy": 13.23, "rot": 0}, {"t": "silla", "name": "Silla mesa redonda Carlos 2", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 11.48, "cy": 13.82, "rot": 90.0}, {"t": "silla", "name": "Silla mesa redonda Carlos 3", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 10.9, "cy": 14.4, "rot": 180.0}, {"t": "silla", "name": "Silla mesa redonda Carlos 4", "w": 0.46, "d": 0.46, "h": 0.9, "cx": 10.31, "cy": 13.82, "rot": 270.0}, {"t": "closet", "name": "Closet Carlos", "w": 2.24, "d": 0.61, "h": 2.1, "cx": 12.47, "cy": 10.765, "rot": 0}, {"t": "laptop", "name": "Laptop personal Airam Medrano", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 7.67, "cy": 3.26, "rot": 180.0}, {"t": "celular", "name": "Celular Airam Medrano", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 7.315, "cy": 3.265, "rot": 180.0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Airam Medrano (COEM-0005)", "w": 0.62, "d": 0.18, "h": 0.5, "cx": 8.16, "cy": 3.23, "rot": 180.0}, {"t": "laptop", "name": "Laptop HP 15-fd0123dx Mabel Familia (COEM-0007)", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 7.37, "cy": 4.39, "rot": 90.0}, {"t": "celular", "name": "Celular Mabel Familia", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 7.37, "cy": 4.665, "rot": 90.0}, {"t": "monitor", "name": "Monitor 32 Samsung S32D396GAN Mabel Familia (COEM-0006)", "w": 0.72, "d": 0.17, "h": 0.5, "cx": 7.63, "cy": 3.955, "rot": 90.0}, {"t": "laptop", "name": "Laptop Asus TUF FX505DT Stiven Rosario (COEM-0009)", "w": 0.35, "d": 0.28, "h": 0.24, "cx": 8.435, "cy": 3.93, "rot": 270.0}, {"t": "celular", "name": "Celular Stiven Rosario", "w": 0.07, "d": 0.16, "h": 0.01, "cx": 8.435, "cy": 3.65, "rot": 270.0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Stiven Rosario (COEM-0008)", "w": 0.62, "d": 0.18, "h": 0.5, "cx": 8.17, "cy": 4.36, "rot": 270.0}, {"t": "laptop", "name": "Laptop Dell Inspiron 15 3520 Ahira Reyes (COEM-0020)", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 7.37, "cy": 5.71, "rot": 90.0}, {"t": "celular", "name": "Celular Ahira Reyes", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 7.37, "cy": 5.985, "rot": 90.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B30H Ahira Reyes (COEM-0018)", "w": 0.61, "d": 0.17, "h": 0.5, "cx": 7.635, "cy": 5.275, "rot": 90.0}, {"t": "laptop", "name": "Laptop HP 15-fd0123dx Miguel De la Rosa (COEM-0024)", "w": 0.35, "d": 0.28, "h": 0.24, "cx": 8.435, "cy": 5.25, "rot": 270.0}, {"t": "celular", "name": "Celular Miguel De la Rosa", "w": 0.07, "d": 0.16, "h": 0.01, "cx": 8.435, "cy": 4.97, "rot": 270.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B30H Miguel De la Rosa (COEM-0023)", "w": 0.62, "d": 0.18, "h": 0.5, "cx": 8.17, "cy": 5.68, "rot": 270.0}, {"t": "laptop", "name": "Laptop personal Juan Martinez", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 7.37, "cy": 7.03, "rot": 90.0}, {"t": "celular", "name": "Celular Juan Martinez", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 7.37, "cy": 7.305, "rot": 90.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B35H3 Juan Martinez (COEM-0013)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 7.635, "cy": 6.6, "rot": 90.0}, {"t": "laptop", "name": "Laptop personal Luis Suero", "w": 0.35, "d": 0.28, "h": 0.24, "cx": 8.435, "cy": 6.57, "rot": 270.0}, {"t": "celular", "name": "Celular Luis Suero", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 8.435, "cy": 6.295, "rot": 270.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B35H3 Luis Suero (COEM-0019)", "w": 0.62, "d": 0.18, "h": 0.5, "cx": 8.17, "cy": 7.0, "rot": 270.0}, {"t": "celular", "name": "Celular Juan Luciano", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 7.37, "cy": 8.625, "rot": 90.0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Juan Luciano 1 (COEM-0010)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 7.635, "cy": 7.74, "rot": 90.0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Juan Luciano 2 (COEM-0011)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 7.635, "cy": 8.35, "rot": 90.0}, {"t": "cpu", "name": "CPU Gigabyte Z790 Juan Luciano (COEM-0012)", "w": 0.21, "d": 0.45, "h": 0.47, "cx": 7.905, "cy": 8.045, "rot": 0}, {"t": "laptop", "name": "Laptop AOC AX15 Eduardo Sanchez (COEM-0016)", "w": 0.35, "d": 0.28, "h": 0.24, "cx": 8.435, "cy": 7.89, "rot": 270.0}, {"t": "celular", "name": "Celular Eduardo Sanchez", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 8.435, "cy": 7.615, "rot": 270.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B30H Eduardo Sanchez (COEM-0017)", "w": 0.62, "d": 0.18, "h": 0.5, "cx": 8.17, "cy": 8.32, "rot": 270.0}, {"t": "laptop", "name": "Laptop personal MacBook Mabel Reyes", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 7.61, "cy": 9.02, "rot": 0}, {"t": "celular", "name": "Celular Mabel Reyes", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 7.94, "cy": 9.015, "rot": 0}, {"t": "monitor", "name": "Monitor 32 Samsung S32D396GAN Mabel Reyes (COEM-0003)", "w": 0.71, "d": 0.17, "h": 0.5, "cx": 7.595, "cy": 8.775, "rot": 0}, {"t": "laptop", "name": "Laptop personal Felix Ramirez", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 6.34, "cy": 11.91, "rot": 180.0}, {"t": "celular", "name": "Celular Felix Ramirez", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 6.01, "cy": 11.905, "rot": 180.0}, {"t": "monitor", "name": "Monitor 27 AOC 27B35H3 Felix Ramirez (COEM-0022)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 6.875, "cy": 11.86, "rot": 180.0}, {"t": "laptop", "name": "Laptop personal MacBook Pro Carlos Falcon", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 12.96, "cy": 12.34, "rot": 0}, {"t": "celular", "name": "Celular Carlos Falcon", "w": 0.08, "d": 0.15, "h": 0.01, "cx": 13.29, "cy": 12.345, "rot": 0}, {"t": "monitor", "name": "Monitor 32 Samsung S32B300NWN Carlos Falcon (COEM-0021)", "w": 0.72, "d": 0.18, "h": 0.5, "cx": 12.37, "cy": 12.24, "rot": 0}, {"t": "laptop", "name": "Surface Pro 9 Mortimer Echavarria (COEM-0002)", "w": 0.36, "d": 0.28, "h": 0.24, "cx": 10.87, "cy": 2.46, "rot": 180.0}, {"t": "celular", "name": "Celular Mortimer Echavarria", "w": 0.08, "d": 0.16, "h": 0.01, "cx": 10.54, "cy": 2.46, "rot": 180.0}, {"t": "monitor", "name": "Monitor 32 Samsung S32BM801UN Mortimer Echavarria (COEM-0001)", "w": 0.71, "d": 0.18, "h": 0.5, "cx": 11.455, "cy": 2.34, "rot": 180.0}, {"t": "laptop", "name": "Laptop Dell Alienware P51E Alexander Rivas (COEM-0028)", "w": 0.35, "d": 0.28, "h": 0.24, "cx": 15.365, "cy": 5.83, "rot": 0}, {"t": "celular", "name": "Celular Alexander Rivas", "w": 0.08, "d": 0.16, "h": 0.01, "cx": 15.7, "cy": 5.83, "rot": 0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Alexander Rivas 1 (COEM-0026)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 16.585, "cy": 5.96, "rot": 90.0}, {"t": "monitor", "name": "Monitor 27 Samsung C27F390FHN Alexander Rivas 2 (COEM-0027)", "w": 0.61, "d": 0.18, "h": 0.5, "cx": 16.585, "cy": 6.57, "rot": 90.0}, {"t": "celular", "name": "Celular Alexander Rivas 2", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 16.305, "cy": 6.245, "rot": 90.0}, {"t": "cpu", "name": "CPU ASRock Z790 Alexander Rivas (COEM-0025)", "w": 0.21, "d": 0.45, "h": 0.47, "cx": 16.485, "cy": 6.985, "rot": 90.0}, {"t": "silla", "name": "Silla Felix", "w": 0.5, "d": 0.51, "h": 0.9, "cx": 6.34, "cy": 11.535, "rot": 0}, {"t": "estufa", "name": "Estufa cocina", "w": 0.61, "d": 0.64, "h": 0.91, "cx": 2.415, "cy": 5.98, "rot": 0}, {"t": "fregadero", "name": "Fregadero cocina", "w": 0.61, "d": 0.46, "h": 0.25, "cx": 3.325, "cy": 5.98, "rot": 0}, {"t": "puerto", "name": "Puerto de red Alexander (enlace al modem Huawei area de trabajo)", "w": 0.15, "d": 0.03, "h": 0.3, "cx": 13.845, "cy": 7.265, "rot": 180.0}, {"t": "camara", "name": "Camara seguridad esquina Recepcion, mira hacia la puerta principal (calle)", "w": 0.1, "d": 0.1, "h": 0.08, "cx": 9.83, "cy": 10.41, "rot": 0}, {"t": "celular", "name": "Celular 2 Miguel De la Rosa", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 8.435, "cy": 4.745, "rot": 270.0}, {"t": "celular", "name": "Celular 2 Eduardo Sanchez", "w": 0.07, "d": 0.15, "h": 0.01, "cx": 8.435, "cy": 7.335, "rot": 270.0}, {"t": "celular", "name": "Celular 2 Mortimer Echavarria", "w": 0.08, "d": 0.16, "h": 0.01, "cx": 10.21, "cy": 2.46, "rot": 180.0}, {"t": "tablet", "name": "Tablet Juan Martinez", "w": 0.24, "d": 0.17, "h": 0.01, "cx": 7.37, "cy": 7.585, "rot": 90.0}, {"t": "bateria", "name": "Bateria NPP NP6-225Ah 1 cuarto inversor", "w": 0.17, "d": 0.26, "h": 0.246, "cx": 0.285, "cy": 9.02, "rot": 0}, {"t": "bateria", "name": "Bateria NPP NP6-225Ah 2 cuarto inversor", "w": 0.17, "d": 0.26, "h": 0.246, "cx": 0.465, "cy": 9.02, "rot": 0}, {"t": "bateria", "name": "Bateria NPP NP6-225Ah 3 cuarto inversor", "w": 0.17, "d": 0.26, "h": 0.246, "cx": 0.645, "cy": 9.02, "rot": 0}, {"t": "bateria", "name": "Bateria NPP NP6-225Ah 4 cuarto inversor", "w": 0.17, "d": 0.26, "h": 0.246, "cx": 0.815, "cy": 9.02, "rot": 0}, {"t": "inversor", "name": "Inversor Phase II Deluxe Series cuarto inversor", "w": 0.51, "d": 0.07, "h": 1.2, "cx": 0.635, "cy": 8.915, "rot": 0}, {"t": "ups", "name": "UPS impresora Ricoh", "w": 0.15, "d": 0.31, "h": 0.355, "cx": 6.555, "cy": 10.085, "rot": 180.0}]};
+let ESTATICO = false;   // boton 'Ondas congeladas': un solo corte a 1 m, sin rafagas (para leer la perdida por muro)
+const H = M.meta.altura, HP = M.meta.h_puerta;
+document.getElementById('sub').textContent = `${M.meta.total_x} × ${M.meta.total_y} m · altura ${H} m`;
+document.getElementById('rooms').innerHTML = M.rooms.filter(r=>r.code!=='P')
+  .map(r=>`<div><span>${r.code} · ${r.name}</span><span>${r.area.toFixed(1)} m²</span></div>`).join('');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(matchMedia('(prefers-color-scheme: dark)').matches ? 0x15191d : 0xeef1f4);
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+const PR_MAX = Math.min(devicePixelRatio, 2); let PR = PR_MAX;
+renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // sombras estaticas: se calculan una vez, no en cada cuadro
+document.body.appendChild(renderer.domElement);
+const lr = new CSS2DRenderer(); lr.setSize(innerWidth, innerHeight);
+Object.assign(lr.domElement.style,{position:'absolute',top:0,left:0,pointerEvents:'none'});
+document.body.appendChild(lr.domElement);
+
+const cx = M.meta.total_x/2, cz = M.meta.total_y/2 - 0.9;
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;   // el zoom queda libre, sin limite minimo ni maximo (a pedido del usuario)
+window.__dbg2 = {scene, camera, controls, M};
+function view3d(){camera.position.set(cx-9, 15, cz+16); controls.target.set(cx,0,cz);}
+function viewTop(){camera.position.set(cx, 24, cz+0.01); controls.target.set(cx,0,cz);}
+view3d();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(cx-8, 18, cz-6); sun.target.position.set(cx,0,cz); sun.castShadow = false;   // sombras: casilla, apagada por defecto
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14}); sun.shadow.mapSize.set(2048,2048);
+scene.add(sun, sun.target);
+
+const building = new THREE.Group(); building.name='Oficina_COEM'; scene.add(building);
+const walls = new THREE.Group(); walls.name='Muros';
+const furn = new THREE.Group(); furn.name='Mobiliario';
+const floors = new THREE.Group(); floors.name='Pisos';
+const labels = new THREE.Group();
+building.add(walls, furn, floors); scene.add(labels);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60,60), new THREE.MeshStandardMaterial({color:0x9aa39b}));
+ground.rotation.x = -Math.PI/2; ground.position.set(cx,-0.02,cz); ground.receiveShadow = true; scene.add(ground);
+
+const _mats = new Map();   // un material por color, compartido (menos cambios de estado en la GPU)
+const mat = c => { if (!_mats.has(c)) _mats.set(c, new THREE.MeshStandardMaterial({color:c, roughness:.85})); return _mats.get(c); };
+const ROOMCOL = {A:0xc9d9ef,B:0xf1dfb8,C:0xd3e6cf,D:0xd9c8e6,E:0xf0cdc1,F:0xc2e2da,G:0xdde2e7,H:0xdde2e7,P:0xe7e7e7,I:0xd3e6cf,J:0xd3e6cf};
+for (const r of M.rooms){
+  const g = new THREE.Mesh(new THREE.BoxGeometry(r.x1-r.x0, 0.04, r.y1-r.y0), mat(ROOMCOL[r.code]||0xdddddd));
+  g.position.set((r.x0+r.x1)/2, 0, (r.y0+r.y1)/2); g.receiveShadow = true; g.name = 'Piso_'+r.code; floors.add(g);
+  if (r.code==='P' || /[0-9]$/.test(r.code)) continue;
+  const d = document.createElement('div'); d.className='lbl';
+  d.innerHTML = `${r.code} · ${r.name}<small>${r.area.toFixed(1)} m²</small>`;
+  const o = new CSS2DObject(d); o.position.set((r.x0+r.x1)/2, 1.2, (r.y0+r.y1)/2); labels.add(o);
+}
+
+const wallMatExt = mat(0xf4f1ea), wallMatInt = mat(0xfbfaf7);
+const glass = new THREE.MeshStandardMaterial({color:0x7fb7e0, transparent:true, opacity:.45, roughness:.1});
+const doorMat = mat(0x8a5a35);
+function boxAlong(w, d0, d1, y0, y1, material, name){
+  const len = d1-d0; if (len<1e-3 || y1-y0<1e-3) return;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1-y0, w.t), material);
+  const mid = (d0+d1)/2;
+  m.position.set(w.ax + w.ux*mid, (y0+y1)/2, w.ay + w.uy*mid);
+  m.rotation.y = -Math.atan2(w.uy, w.ux);
+  m.castShadow = m.receiveShadow = true; m.name = name; m.userData.baseY=[y0,y1];
+  walls.add(m);
+}
+for (const w of M.walls){
+  const mt = w.ext ? wallMatExt : wallMatInt, e = w.ext ? w.t/2 : 0;
+  let cur = -e;
+  for (const v of w.vanos){
+    boxAlong(w, cur, v.d0, 0, H, mt, `Muro_${w.id}`);
+    if (v.k==='door' || v.k==='open') boxAlong(w, v.d0, v.d1, HP, H, mt, `Dintel_${w.id}`);
+    if (v.k==='window'){
+      boxAlong(w, v.d0, v.d1, 0, v.sill, mt, `Antepecho_${w.id}`);
+      boxAlong(w, v.d0, v.d1, v.top, H, mt, `Dintel_${w.id}`);
+      boxAlong(w, v.d0, v.d1, v.sill, v.top, glass, `Ventana_${w.id}`);
+    }
+    if (v.k==='door'){
+      const hd = v.hinge==='fin' ? v.d1 : v.d0, sg = v.hinge==='fin' ? -1 : 1;
+      const nx=-w.uy, ny=w.ux, hx=w.ax+w.ux*hd+nx*v.side*w.t/2, hz=w.ay+w.uy*hd+ny*v.side*w.t/2;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.04, HP-0.02, v.w-0.02), (v.tipo==='cristal'||v.tipo==='corrediza'||v.tipo==='entrada') ? glass : doorMat);
+      const ang = v.tipo==='corrediza' ? Math.PI/2 : 0.55*Math.PI/2;   // puerta entreabierta ~50°
+      const dx = nx*v.side*Math.cos(ang) + sg*w.ux*Math.sin(ang), dz = ny*v.side*Math.cos(ang) + sg*w.uy*Math.sin(ang);
+      leaf.position.set(hx+dx*v.w/2, HP/2, hz+dz*v.w/2);
+      leaf.rotation.y = -Math.atan2(dz, dx) + Math.PI/2;
+      leaf.castShadow = true; leaf.name = `Puerta_${w.id}`; walls.add(leaf);
+    }
+    cur = v.d1;
+  }
+  boxAlong(w, cur, w.L+e, 0, H, mt, `Muro_${w.id}`);
+}
+
+const FCOL = {mesa:0x7a5230, silla:0x2f3a45, counter:0xb68b5e, sofa:0x5b6f8a, escritorio:0x6b4a2e, archivo:0x9aa3ad,
+  tope:0xd9d4cc, nevera:0xe9ecef, inodoro:0xffffff, lavamanos:0xffffff, inversor:0x3a3f45, baterias:0x2b6cb0};
+const SUPPORTS = M.furniture.filter(f=>['mesa','escritorio','counter','archivo','tope'].includes(f.t));
+function toLocal(f, x, z){ const a=-f.rot*Math.PI/180, dx=x-f.cx, dz=z-f.cy;
+  return [dx*Math.cos(a)-dz*Math.sin(a), dx*Math.sin(a)+dz*Math.cos(a)]; }
+function supportH(x, z){ let h=0; for (const f of SUPPORTS){ const [lx,lz]=toLocal(f,x,z);
+  if (Math.abs(lx)<=f.w/2+0.02 && Math.abs(lz)<=f.d/2+0.02) h=Math.max(h,f.h); } return h; }
+const SILLAS = M.furniture.filter(f=>f.t==='silla');
+function faceChair(g, x, z){ let best=null, bd=1e9; for (const c of SILLAS){ const d=Math.hypot(c.cx-x,c.cy-z); if(d<bd){bd=d;best=c;} }
+  if (best && bd<1.6) g.rotation.y = Math.atan2(best.cx-x, best.cy-z); }
+const screenMat = new THREE.MeshStandardMaterial({color:0x1d4f91, emissive:0x2a7de1, emissiveIntensity:.55, roughness:.3});
+const darkMat = mat(0x22262b), whiteMat = mat(0xeef0f2);
+const tvMat = new THREE.MeshStandardMaterial({color:0x0b1a33, emissive:0x1e3a8a, emissiveIntensity:.5, roughness:.15, metalness:.2});
+const telMat = new THREE.MeshStandardMaterial({color:0x22d3ee, emissive:0x06b6d4, emissiveIntensity:.9, roughness:.25});
+const leds = [], vivos = [];   // vivos: funciones (t) de piezas animadas; no se fusionan
+for (const f of M.furniture){
+  if (f.t==='puesto'){   // numero de puesto de trabajo: etiqueta azul sobre el puesto (se oculta con 'Etiquetas')
+    const dv=document.createElement('div'); dv.className='lbl puesto'; const nom=f.name.replace(/^Puesto\s+\d+\s*/,'');
+    dv.innerHTML = `<b>${f.name.match(/\d+/)[0]}</b> ${nom}`; dv.title = f.name;
+    const o=new CSS2DObject(dv); o.position.set(f.cx, 1.25, f.cy); labels.add(o); continue; }
+  const g = new THREE.Group(); g.name = f.t;
+  const c = mat(FCOL[f.t]||0x999999);
+  let y0 = 0.02;
+  if (f.t==='mesa' && /redonda/i.test(f.name)){   // mesa redonda: tablero circular sobre pedestal
+    const r=Math.min(f.w,f.d)/2;
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.04,40), c); top.position.y=f.h-0.02; g.add(top);
+    const pie=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,f.h-0.04,16), c); pie.position.y=(f.h-0.04)/2; g.add(pie);
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.28,0.03,32), c); base.position.y=0.015; g.add(base);
+  } else if (f.t==='closet'){   // closet blanco con dos puertas corredizas (frente = lado opuesto a la pared)
+    const cu=new THREE.Mesh(new THREE.BoxGeometry(f.w,f.h,f.d), mat(0xf7f7f5)); cu.position.y=f.h/2; g.add(cu);
+    for (const s of [-1,1]){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.012,f.h*0.8,0.02), mat(0xb0b4b8)); p.position.set(s*0.04, f.h*0.5, f.d/2+0.011); g.add(p); }
+    const z=new THREE.Mesh(new THREE.BoxGeometry(f.w,0.08,f.d+0.01), mat(0xe2e2df)); z.position.y=0.04; g.add(z);
+  } else if (f.t==='mesa' || f.t==='escritorio'){
+    const top = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.05,f.d), c); top.position.y = f.h-0.025; g.add(top);
+    for (const [sx,sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.05,f.h-0.05,0.05), c);
+      l.position.set(sx*(f.w/2-0.06),(f.h-0.05)/2,sz*(f.d/2-0.06)); g.add(l);
+    }
+  } else if (f.t==='silla'){
+    const s = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.06,f.d), c); s.position.y=0.46; g.add(s);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.42,0.05), c); b.position.set(0,0.7,-f.d/2+0.03); g.add(b);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.43), c); p.position.y=0.22; g.add(p);
+  } else if (f.t==='computadora'){
+    y0 = supportH(f.cx, f.cy) + 0.02;
+    const pie = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.015,0.14), darkMat); g.add(pie);
+    const cue = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.14,0.03), darkMat); cue.position.set(0,0.07,-0.03); g.add(cue);
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(0.52,0.31,0.03), darkMat); mon.position.set(0,0.29,-0.04); g.add(mon);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(0.49,0.28), screenMat); pan.position.set(0,0.29,-0.02); g.add(pan);
+  } else if (f.t==='laptop'){
+    y0 = supportH(f.cx, f.cy) + 0.02;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.33,0.018,0.23), mat(0x9aa0a6)); base.position.y=0.009; g.add(base);
+    const tapa = new THREE.Group(); tapa.position.set(0,0.018,-0.115); tapa.rotation.x = -0.32;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.33,0.22,0.01), mat(0x9aa0a6)); lid.position.y=0.11; tapa.add(lid);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(0.30,0.19), screenMat); pan.position.set(0,0.11,0.006); tapa.add(pan);
+    g.add(tapa);
+  } else if (f.t==='celular'){
+    // smartphone en atril, inclinado hacia quien se sienta (se ve desde arriba y de frente)
+    y0 = supportH(f.cx, f.cy) + 0.002;
+    const atril = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.008,0.06), mat(0x4b5563)); atril.position.set(0,0.004,0.0); g.add(atril);
+    const tel = new THREE.Group(); tel.position.set(0,0.008,-0.02); tel.rotation.x = -0.45; g.add(tel);
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(0.075,0.155,0.009), mat(0x111827)); cu.position.y=0.0775; tel.add(cu);
+    const marco = new THREE.Mesh(new THREE.BoxGeometry(0.078,0.158,0.006), mat(0xc0c7d0)); marco.position.set(0,0.0775,-0.002); tel.add(marco);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(0.068,0.145), telMat); pan.position.set(0,0.0775,0.0048); tel.add(pan);
+    const isla = new THREE.Mesh(new THREE.PlaneGeometry(0.02,0.006), darkMat); isla.position.set(0,0.144,0.0052); tel.add(isla);
+    g.scale.setScalar(1.25);
+  } else if (f.t==='tablet'){
+    // tablet apoyada en atril bajo, de pie sobre el escritorio, inclinada hacia quien la usa
+    y0 = supportH(f.cx, f.cy) + 0.002;
+    const W=f.w, D=f.d;
+    const atril = new THREE.Mesh(new THREE.BoxGeometry(W*0.5,0.01,D*0.6), mat(0x4b5563)); atril.position.set(0,0.005,0.0); g.add(atril);
+    const tab = new THREE.Group(); tab.position.set(0,0.01,-D*0.18); tab.rotation.x = -0.55; g.add(tab);
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(W,D,0.008), mat(0x1f2328)); cu.position.y=D/2; tab.add(cu);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(W-0.01,D-0.012), telMat); pan.position.set(0,D/2,0.0045); tab.add(pan);
+    g.scale.setScalar(1.1);
+  } else if (f.t==='tv'){
+    // Samsung 55" (1229 x 707 x 26 mm) colgado en la pared, borde inferior a 0.95 m
+    y0 = 0.95; const TH = f.w*0.575;   // 55": 1229x707 mm, 43": 964x559 mm
+    const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(f.w,TH,0.026), mat(0x1f2328)); cuerpo.position.y=TH/2; g.add(cuerpo);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(f.w-0.016,TH-0.016), tvMat); pan.position.set(0,TH/2,0.0135); g.add(pan);
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.06,0.006), mat(0xc0c7d0)); logo.position.set(0,0.003,0.0136); g.add(logo);
+  } else if (f.t==='impresora'){
+    // modelos reales: Epson L15150 (515x500x350 mm), Ricoh MP C3504ex (587x685x913 mm), HP Smart Tank 790 (427x364x234 mm); frente = +z local
+    y0 = supportH(f.cx, f.cy) + 0.002;
+    const n = f.name.toLowerCase(), W=f.w, D=f.d;
+    const caja = (w,h,dd,c,x,y,z)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,dd), mat(c)); b.position.set(x,y,z); g.add(b); return b; };
+    if (n.includes('ricoh')){
+      caja(W,0.42,D,0xe5e7eb, 0,0.21,0);                          // gavetas de papel
+      for (let q=0;q<2;q++) caja(W*0.9,0.006,0.01,0x9ca3af, 0,0.08+q*0.17,D/2+0.003);
+      caja(W,0.24,D,0xf3f4f6, 0,0.54,0);                          // motor
+      caja(W*0.8,0.05,D*0.75,0x6b7280, 0,0.685,-0.02);            // bandeja de salida (hueco)
+      caja(W,0.16,D,0xf3f4f6, 0,0.79,0);                          // escaner
+      caja(W*0.95,0.06,D*0.85,0x374151, 0,0.90,-0.02);            // alimentador de originales
+      const pan=caja(0.26,0.015,0.13,0x111827, W*0.28,0.83,D/2+0.02); pan.rotation.x=0.5;   // panel tactil
+      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.22,0.1), screenMat); lcd.rotation.x=-Math.PI/2+0.5; lcd.position.set(W*0.28,0.84,D/2+0.024); g.add(lcd);
+    } else if (n.includes('epson')){
+      caja(W,0.25,D,0x2b2f33, 0,0.125,0);                         // cuerpo negro
+      caja(W*0.97,0.1,D*0.97,0x1f2328, 0,0.30,0);                 // escaner / ADF
+      caja(W*0.6,0.012,0.12,0x4b5563, 0,0.07,D/2+0.06);           // bandeja de salida
+      caja(0.09,0.16,0.06,0x111827, W/2-0.06,0.09,D/2+0.03);      // tanques de tinta al frente derecha
+      [0x111111,0x06b6d4,0xd946ef,0xfacc15].forEach((c,q)=>{ const t=new THREE.Mesh(new THREE.PlaneGeometry(0.016,0.11), new THREE.MeshBasicMaterial({color:c})); t.position.set(W/2-0.095+q*0.022,0.09,D/2+0.061); g.add(t); });
+    } else {   // HP Smart Tank 790
+      caja(W,0.17,D,0xe5e7eb, 0,0.085,0);
+      caja(W*0.98,0.06,D*0.95,0x9ca3af, 0,0.20,-0.005);           // ADF gris
+      caja(W*0.55,0.01,0.1,0x6b7280, 0,0.05,D/2+0.05);            // bandeja de salida
+      [0x111111,0x06b6d4,0xd946ef,0xfacc15].forEach((c,q)=>{ const t=new THREE.Mesh(new THREE.PlaneGeometry(0.018,0.07), new THREE.MeshBasicMaterial({color:c})); t.position.set(-W/2+0.04+q*0.024,0.09,D/2+0.001); g.add(t); });
+      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.07,0.035), screenMat); lcd.position.set(W/2-0.07,0.14,D/2+0.001); g.add(lcd);
+    }
+  } else if (f.t==='monitor'){
+    // monitor de inventario (27": 615 mm, 32": 716 mm); pantalla hacia +z local (hacia el usuario)
+    y0 = supportH(f.cx, f.cy) + 0.004;
+    const W=f.w, PH=W*0.5625+0.02;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.26,W*0.4),0.012,f.d*0.85), darkMat); base.position.y=0.006; g.add(base);
+    const cue = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.12+PH*0.3,0.025), darkMat); cue.position.set(0,0.06+PH*0.15,-f.d*0.25); g.add(cue);
+    const pan = new THREE.Mesh(new THREE.BoxGeometry(W,PH,0.022), darkMat); pan.position.set(0,0.12+PH/2,-f.d*0.15);
+    g.add(pan);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(W-0.02,PH-0.03), screenMat); scr.position.set(0,0.12+PH/2,-f.d*0.15+0.013); g.add(scr);
+  } else if (f.t==='cpu'){
+    // torre ATX (~210 x 450 x 470 mm): frente hacia +z local
+    y0 = supportH(f.cx, f.cy) + 0.002;
+    const caja = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.47,f.d), mat(0x1f2328)); caja.position.y=0.235; g.add(caja);
+    const fr = new THREE.Mesh(new THREE.PlaneGeometry(f.w*0.8,0.40), mat(0x2b3036)); fr.position.set(0,0.235,f.d/2+0.001); g.add(fr);
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.008,12), new THREE.MeshBasicMaterial({color:0x38bdf8})); led.position.set(0,0.43,f.d/2+0.002); g.add(led); leds.push(led);
+  } else if (f.t==='estufa'){
+    // estufa de 24" (61 cm): 4 hornillas, horno con puerta de vidrio; frente = +z local
+    const W=f.w, D=f.d;
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(W,0.88,D), mat(0xd9dde1)); cu.position.y=0.44; g.add(cu);
+    const tope = new THREE.Mesh(new THREE.BoxGeometry(W,0.02,D), mat(0x1a1a1a)); tope.position.y=0.89; g.add(tope);
+    const pared = new THREE.Mesh(new THREE.BoxGeometry(W,0.14,0.04), mat(0xc9ced4)); pared.position.set(0,0.97,-D/2+0.02); g.add(pared);
+    const puerta = new THREE.Mesh(new THREE.PlaneGeometry(W*0.82,0.42), mat(0x22262b)); puerta.position.set(0,0.4,D/2+0.001); g.add(puerta);
+    const asa = new THREE.Mesh(new THREE.BoxGeometry(W*0.7,0.02,0.02), mat(0x9aa3ad)); asa.position.set(0,0.66,D/2+0.02); g.add(asa);
+    for (let q=0;q<4;q++){ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.02,12), mat(0x333333)); p.rotation.x=Math.PI/2; p.position.set(-W*0.33+q*W*0.22,0.8,D/2+0.01); g.add(p); }
+    const hm = new THREE.MeshStandardMaterial({color:0x2b2b2b, emissive:0xff4a00, emissiveIntensity:0});
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz],q)=>{
+      const h = new THREE.Mesh(new THREE.TorusGeometry(q===2?0.08:0.06,0.008,6,24), q===2 ? hm : mat(0x3a3a3a));
+      h.rotation.x=-Math.PI/2; h.position.set(sx*W*0.22,0.905,sz*D*0.22); if (q===2) h.userData.vivo=true; g.add(h); });
+    window.__hornilla = hm;   // la enciende Maria cuando cocina
+  } else if (f.t==='fregadero'){
+    // fregadero de acero sobre el mostrador, grifo cuello de ganso y chorro de agua animado
+    y0 = supportH(f.cx, f.cy) + 0.001;
+    const W=f.w, D=f.d, acero = new THREE.MeshStandardMaterial({color:0xc0c7cf, metalness:0.6, roughness:0.3});
+    const borde = new THREE.Mesh(new THREE.BoxGeometry(W,0.012,D), acero); borde.position.y=0.006; g.add(borde);
+    const taza = new THREE.Mesh(new THREE.PlaneGeometry(W*0.86,D*0.74), mat(0x6b7380)); taza.rotation.x=-Math.PI/2; taza.position.set(0,0.0125,0.01); g.add(taza);
+    const tubo = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.014,0.3,10), acero); tubo.position.set(0,0.15,-D/2+0.04); g.add(tubo);
+    const arco = new THREE.Mesh(new THREE.TorusGeometry(0.09,0.011,8,20,Math.PI), acero); arco.rotation.y=Math.PI/2; arco.position.set(0,0.3,-D/2+0.13); g.add(arco);
+    const boca = new THREE.Vector3(0,0.29,-D/2+0.22);
+    const agua = new THREE.Mesh(new THREE.CylinderGeometry(0.007,0.01,boca.y-0.012,10,1,true), new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, uniforms:{uT:{value:0}},
+      vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader:`uniform float uT; varying vec2 vUv;
+        void main(){ float r = 0.55 + 0.45*sin(vUv.y*60.0 + uT*28.0) * sin(vUv.x*25.0 + uT*7.0);
+          gl_FragColor = vec4(mix(vec3(0.55,0.8,0.98), vec3(1.0), r*0.5), 0.45 + 0.35*r); }`}));
+    agua.position.set(0, 0.012 + (boca.y-0.012)/2, boca.z); agua.userData.vivo = true; g.add(agua);
+    const salpica = new THREE.Mesh(new THREE.RingGeometry(0.012,0.04,20), new THREE.MeshBasicMaterial({color:0xdbeafe, transparent:true, opacity:.6, depthWrite:false}));
+    salpica.rotation.x=-Math.PI/2; salpica.position.set(0,0.014,boca.z); salpica.userData.vivo=true; g.add(salpica);
+    vivos.push(t=>{ agua.material.uniforms.uT.value=t; const k=1+0.25*Math.sin(t*19); salpica.scale.set(k,k,k); });
+  } else if (f.t==='puerto'){
+    // puerto de red de pared (jack RJ45): alimenta al repetidor Hikvision; el cable que lo conecta se dibuja aparte
+    y0 = 0.30;
+    const placa = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.09,0.012), mat(0xefefec)); g.add(placa);
+    const zocalo = new THREE.Mesh(new THREE.BoxGeometry(f.w*0.4,0.038,0.014), mat(0x2a2e33)); zocalo.position.z=0.001; g.add(zocalo);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.006,0.004,0.002), new THREE.MeshBasicMaterial({color:0x22c55e})); led.position.set(f.w*0.32,0,0.012); g.add(led); leds.push(led);
+  } else if (f.t==='camara'){
+    // camara tipo caja sobre brazo de pared (estilo AXIS), arriba en la esquina de Recepcion, mira hacia la puerta principal (calle)
+    y0 = 2.5;
+    const blanco = new THREE.MeshStandardMaterial({color:0xfdfdfe, roughness:.25, metalness:.03});
+    const gris = new THREE.MeshStandardMaterial({color:0xe3e6ea, roughness:.25, metalness:.08});
+    const negro = new THREE.MeshStandardMaterial({color:0x0c0d0f, roughness:.3, metalness:.2});
+    const vidrioMat = new THREE.MeshStandardMaterial({color:0x05060a, roughness:.1, metalness:.4});
+    const placa = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.012,16), blanco); placa.rotation.x=Math.PI/2; g.add(placa);
+    const GIRO_CAM = -0.55;   // la rotula gira el brazo/cuerpo unos grados (independiente de rot), hacia la puerta principal
+    const asamblea = new THREE.Group(); asamblea.position.z = 0.006; asamblea.rotation.y = GIRO_CAM; g.add(asamblea);
+    const brazo = new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.017,0.09,12), blanco);
+    brazo.rotation.x = Math.PI/2; brazo.position.z = 0.045; asamblea.add(brazo);
+    const rotula = new THREE.Mesh(new THREE.SphereGeometry(0.022,14,10), blanco); rotula.position.z = 0.09; asamblea.add(rotula);
+    const W=0.075, H=0.075, L=0.17, zC=0.09+0.03;
+    const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(W,H,L), blanco); cuerpo.position.z = zC+L/2; asamblea.add(cuerpo);
+    const visera = new THREE.Mesh(new THREE.BoxGeometry(W*1.05,0.01,L*0.5), blanco);
+    visera.position.set(0,H/2+0.003,zC+L*0.78); visera.rotation.x = -0.12; asamblea.add(visera);
+    const lente = new THREE.Mesh(new THREE.BoxGeometry(W*0.6,H*0.55,0.02), negro); lente.position.set(0,-0.002,zC+L+0.001); asamblea.add(lente);
+    const vidrio = new THREE.Mesh(new THREE.CircleGeometry(H*0.22,16), vidrioMat); vidrio.position.set(0,-0.002,zC+L+0.012); asamblea.add(vidrio);
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.004,8), new THREE.MeshBasicMaterial({color:0xef4444})); led.position.set(W*0.3,H*0.3,zC+L+0.001); asamblea.add(led); leds.push(led);
+  } else if (f.t==='bateria'){
+    // bateria VRLA NPP NP6-225Ah 6V (10.24 x 6.65 x 9.69 in, ficha de un vendedor: Newegg)
+    y0 = 0.01;
+    const W=f.w, D=f.d, H=f.d_h || 0.246;   // alto real ~0.246 m (9.69 in), independiente del ancho/fondo en planta
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(W,0.246,D), mat(0x15171a)); cu.position.y=0.123; g.add(cu);
+    const etq = new THREE.Mesh(new THREE.PlaneGeometry(W*0.8,0.09), mat(0x25282c)); etq.position.set(0,0.06,D/2+0.001); g.add(etq);
+    for (const sx of [-1,1]){ const term = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.02,10), mat(0x8a8f96));
+      term.position.set(sx*W*0.32,0.256,D*0.1); g.add(term); }
+  } else if (f.t==='inversor'){
+    // inversor/cargador de pared "Phase II Deluxe Series" (cuasi senoidal); tamano estimado de la foto, sin ficha verificada
+    y0 = 1.1;
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.5,f.d), mat(0xf4f4f2)); cu.position.y=0.25; g.add(cu);
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.06,f.d+0.002), mat(0x1e2a5a)); franja.position.y=0.07; g.add(franja);
+    for (const [dx,col] of [[-f.w*0.33,0x0b2e8a],[-f.w*0.12,0x0b2e8a]]){
+      const pan = new THREE.Mesh(new THREE.PlaneGeometry(0.1,0.05), new THREE.MeshStandardMaterial({color:col, emissive:0x3355ff, emissiveIntensity:.5}));
+      pan.position.set(dx,0.36,f.d/2+0.001); g.add(pan);
+    }
+    const piloto = new THREE.Mesh(new THREE.CircleGeometry(0.01,12), new THREE.MeshBasicMaterial({color:0xf59e0b})); piloto.position.set(f.w*0.05,0.07,f.d/2+0.002); g.add(piloto); leds.push(piloto);
+  } else if (f.t==='ups'){
+    // UPS generico de torre pequena (modelo no especificado) junto a la Ricoh
+    y0 = 0.002;
+    const cu = new THREE.Mesh(new THREE.BoxGeometry(f.w,0.355,f.d), mat(0x1f2328)); cu.position.y=0.1775; g.add(cu);
+    const franja = new THREE.Mesh(new THREE.PlaneGeometry(f.w*0.8,0.03), new THREE.MeshStandardMaterial({color:0x111111, emissive:0x22c55e, emissiveIntensity:.6})); franja.position.set(0,0.3,f.d/2+0.001); g.add(franja);
+  } else if (f.t==='modem' && /hikvision/i.test(f.name)){
+    // Hikvision DS-3WR12GC: cuerpo plano con 4 antenas externas abatibles (etiqueta leida 2026-11-25)
+    y0 = supportH(f.cx, f.cy) + 0.004;
+    const negro = mat(0x1f2328);
+    const caja = new THREE.Mesh(new THREE.BoxGeometry(0.228,0.03,0.129), negro); caja.position.y=0.015; g.add(caja);
+    const malla = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.004,0.11), mat(0x101214)); malla.position.y=0.032; g.add(malla);
+    for (let q=0;q<4;q++){
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.006,0.007,0.014,10), negro);
+      const ant = new THREE.Group(); ant.position.set(-0.085+q*0.057, 0.03, -0.055); ant.rotation.x = -0.6;
+      base.position.y=0.007; ant.add(base);
+      const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.0045,0.0045,0.11,10), mat(0x2a2e33)); palo.position.y=0.07; ant.add(palo);
+      g.add(ant);
+    }
+    for (let q=0;q<4;q++){
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.006,0.003,0.002), new THREE.MeshBasicMaterial({color: q===0?0x22c55e:0x38bdf8}));
+      led.position.set(-0.09+q*0.02, 0.017, 0.0656); g.add(led); leds.push(led);
+    }
+  } else if (f.t==='modem'){
+    y0 = supportH(f.cx, f.cy) + 0.005;
+    const caja = new THREE.Mesh(new THREE.BoxGeometry(0.195,0.035,0.125), mat(0xf3f4f6)); caja.position.y=0.0175; g.add(caja);
+    const tapa = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.002,0.11), mat(0xe2e5e9)); tapa.position.y=0.036; g.add(tapa);
+    for (let q=0;q<6;q++){
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.008,0.004,0.002), new THREE.MeshBasicMaterial({color: q<3?0x2ee66b:0x38bdf8}));
+      led.position.set(-0.05+q*0.02, 0.02, 0.0626); g.add(led); leds.push(led);
+    }
+  } else {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(f.w,f.h,f.d), c); b.position.y=f.h/2; g.add(b);
+  }
+  g.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;}});
+  g.position.set(f.cx, y0, f.cy);
+  // equipos: miran a la silla mas cercana, salvo que el usuario los haya girado en el PowerPoint
+  if (['computadora','laptop','celular'].includes(f.t) && !(f.rot%360)) faceChair(g, f.cx, f.cy); else g.rotation.y = -f.rot*Math.PI/180;
+  if (f.t==='tv'){ // la pantalla mira hacia la silla mas cercana (lado opuesto a la pared)
+    let best=null, bd=1e9; for (const c of SILLAS){ const dd=Math.hypot(c.cx-f.cx,c.cy-f.cy); if(dd<bd){bd=dd;best=c;} }
+    if (best){ const [lx,lz]=toLocal(f,best.cx,best.cy); if (lz<0) g.rotation.y += Math.PI; } }
+  furn.add(g);
+}
+// ---- mobiliario estatico fusionado: cientos de piezas -> una malla por material (pocas llamadas de dibujo)
+(function fusionar(){
+  furn.updateMatrixWorld(true);
+  const grupos = new Map(), quitar = [];
+  furn.traverse(o=>{
+    if (!o.isMesh || leds.includes(o) || o.userData.vivo) return;
+    const m = o.material, k = [m.type, m.color.getHex(), m.emissive ? m.emissive.getHex() : 0, m.side, m.opacity].join('|');
+    let g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const n of Object.keys(g.attributes)) if (!['position','normal','uv'].includes(n)) g.deleteAttribute(n);
+    if (!g.index) g = null;
+    if (!g) return;
+    if (!grupos.has(k)) grupos.set(k, {mat:m, geos:[]});
+    grupos.get(k).geos.push(g); quitar.push(o);
+  });
+  quitar.forEach(o=>o.parent.remove(o));
+  for (const [k,{mat:m,geos}] of grupos){
+    const g = mergeGeometries(geos, false); if (!g) continue;
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'Mobiliario_fusionado'; furn.add(mesh);
+  }
+  // quitar grupos vacios
+  [...furn.children].forEach(c=>{ if (c.isGroup){ let n=0; c.traverse(o=>{ if(o.isMesh) n++; }); if (!n) furn.remove(c); } });
+})();
+
+// =====================================================================================
+// WiFi del Huawei OptiXstar HG8145X6-10 (ficha tecnica Huawei): WiFi 6, 2.4 GHz y 5 GHz simultaneas,
+// 2x2 MIMO por banda, antenas internas de 5 dBi, 574 / 2402 Mbit/s, 160 MHz, beamforming.
+// La ficha no publica la potencia: se asume EIRP tipico 20 dBm (2.4 GHz) y 23 dBm (5 GHz).
+// Propagacion: modelo multi-pared (COST 231): espacio libre + perdida por cada muro/puerta cruzado,
+// mas un rebote especular por muro. Patron de antena omnidireccional tipo dona (menos ganancia hacia arriba/abajo).
+// Perdidas por material (rango de mediciones publicadas): bloque hueco 8" 11 dB (2.4) / 18 dB (5);
+// puerta de madera 3 / 5 dB; vidrio claro 2 / 4 dB; reflexion en muro 7 / 8 dB.
+// Visual: las ondas viajan en rafagas (asi transmite WiFi: tramas cortas y beacons), en camara lenta.
+// =====================================================================================
+const BANDAS = [
+  {id:'24', nombre:'2.4 GHz', f:2.44e9, eirp:20, muro:11, vano:{interior:3, entrada:4, cristal:2, corrediza:2, abertura:0, ventana:2}, refl:7, col:[0.22,0.74,0.97]},
+  {id:'5',  nombre:'5 GHz',   f:5.50e9, eirp:23, muro:18, vano:{interior:5, entrada:6, cristal:4, corrediza:4, abertura:0, ventana:4}, refl:8, col:[0.96,0.45,0.71]},
+];
+for (const B of BANDAS){ B.lam = 3e8/B.f; B.L0 = 20*Math.log10(4*Math.PI/B.lam); }   // perdida a 1 m: 40.2 / 47.3 dB
+const CEL = 0.10, PISO = 0.40, CAPAS = [0.4, 1.0, 1.6, 2.2];  // congelado: solo se ve el corte a 1 m  // cortes horizontales del volumen de señal
+const modems = M.furniture.filter(f=>f.t==='modem').slice(0,2);
+// Ficha de cada modem. Huawei OptiXstar HG8145X6-10 (area de trabajo): WiFi 6, ficha Huawei (no publica EIRP,
+// se asume tipico 20/23 dBm). Hikvision DS-3WR12GC (oficina de Alexander, etiqueta leida 2026-11-25): WiFi 5
+// AC1200, 4 antenas externas 5 dBi, EIRP 20 dBm (2.4) / 23 dBm (5), sensibilidad -90 dBm (2.4 HT40-MCS0) /
+// -88 dBm (5 VHT80-MCS0) segun su ficha tecnica (datasheet DS-3WR12GC-E).
+const PERFIL_DEFECTO = {nombre:'Modem Wi-Fi', detalle:'', eirp:{'24':20,'5':23}, piso:{'24':-88,'5':-82}};
+const PERFIL_MODEM = modems.map(m => /hikvision/i.test(m.name)
+  ? {nombre:'Hikvision DS-3WR12GC · WiFi 5 (AC1200)', detalle:'4 antenas externas 5 dBi · 300 / 866 Mbit/s',
+     eirp:{'24':20,'5':23}, piso:{'24':-90,'5':-88}}
+  : {nombre:'Huawei OptiXstar HG8145X6-10 · WiFi 6', detalle:'2×2 MIMO por banda · antenas internas 5 dBi · 574 / 2402 Mbit/s',
+     eirp:{'24':20,'5':23}, piso:{'24':-88,'5':-82}});
+const perfilDe = mi => PERFIL_MODEM[mi] || PERFIL_DEFECTO;
+const altoModem = modems.map(m=>supportH(m.cx,m.cy)+0.03);
+const SEGS = [];
+for (const w of M.walls){
+  const P = d => [w.ax + w.ux*d, w.ay + w.uy*d];
+  let cur = 0;
+  const add = (d0,d1,tipo) => { if (d1-d0<0.02) return; const [x1,y1]=P(d0),[x2,y2]=P(d1); SEGS.push({x1,y1,x2,y2,tipo}); };
+  for (const v of w.vanos){ add(cur, v.d0, 'muro'); add(v.d0, v.d1, v.tipo); cur = v.d1; }
+  add(cur, w.L, 'muro');
+}
+const lossSeg = (B,s) => s.tipo==='muro' ? B.muro : (B.vano[s.tipo] ?? 4);
+function cruza(ax,ay,bx,by,s){
+  const d1x=bx-ax, d1y=by-ay, d2x=s.x2-s.x1, d2y=s.y2-s.y1, den=d1x*d2y-d1y*d2x;
+  if (Math.abs(den)<1e-12) return false;
+  const t=((s.x1-ax)*d2y-(s.y1-ay)*d2x)/den, u=((s.x1-ax)*d1y-(s.y1-ay)*d1x)/den;
+  return t>1e-6 && t<1-1e-6 && u>=0 && u<=1;
+}
+function cruces(ax,ay,bx,by,skip,out){ for (let k=0;k<SEGS.length;k++) if (k!==skip && cruza(ax,ay,bx,by,SEGS[k])) out.push(k); }
+// fuentes: 0,1 = modems directos; luego imagenes (un rebote) en cada tramo de muro solido
+const FUENTES = [];
+modems.forEach((m,mi)=>FUENTES.push({x:m.cx, y:m.cy, mx:m.cx, my:m.cy, seg:-1, m:mi, h:altoModem[mi]}));
+while (FUENTES.length<2) FUENTES.push({x:1e4, y:1e4, mx:1e4, my:1e4, seg:-1, m:FUENTES.length, h:1});
+modems.forEach((m,mi)=>SEGS.forEach((s,k)=>{ if (s.tipo!=='muro' || FUENTES.length>=64) return;
+  const dx=s.x2-s.x1, dy=s.y2-s.y1, t=((m.cx-s.x1)*dx+(m.cy-s.y1)*dy)/(dx*dx+dy*dy);
+  FUENTES.push({x:2*(s.x1+t*dx)-m.cx, y:2*(s.y1+t*dy)-m.cy, mx:m.cx, my:m.cy, seg:k, m:mi, h:altoModem[mi]}); }));
+const xs = M.rooms.flatMap(r=>[r.x0,r.x1]), ys = M.rooms.flatMap(r=>[r.y0,r.y1]);
+const GX0=Math.min(...xs)-3, GY0=Math.min(...ys)-3, GX1=Math.max(...xs)+3, GY1=Math.max(...ys)+3;
+const NX=Math.ceil((GX1-GX0)/CEL), NY=Math.ceil((GY1-GY0)/CEL);
+// Paso 1: amplitud de cada fuente (directa o rebote) en cada celda, por banda
+const NF = FUENTES.length, AMP = BANDAS.map(()=>new Float32Array(NX*NY*NF));
+const nivel = (P, piso) => Math.min(1, Math.max(0, (P-piso)/(-30-piso)));   // -30 dBm = 1; sensibilidad = 0
+function celda(i,j){
+  const x=GX0+(i+0.5)*CEL, y=GY0+(j+0.5)*CEL, c=(j*NX+i)*NF;
+  FUENTES.forEach((f,idx)=>{
+    if (f.x>9e3) return;
+    let d, lista=[];
+    if (f.seg<0){ d=Math.hypot(x-f.x,y-f.y); cruces(f.mx,f.my,x,y,-1,lista); }
+    else {
+      const s=SEGS[f.seg], lado=(px,py)=>Math.sign((s.x2-s.x1)*(py-s.y1)-(s.y2-s.y1)*(px-s.x1));
+      if (lado(x,y)!==lado(f.mx,f.my)) return;
+      const dx=x-f.x, dy=y-f.y, d2x=s.x2-s.x1, d2y=s.y2-s.y1, den=dx*d2y-dy*d2x; if (Math.abs(den)<1e-12) return;
+      const t=((s.x1-f.x)*d2y-(s.y1-f.y)*d2x)/den, u=((s.x1-f.x)*dy-(s.y1-f.y)*dx)/den;
+      if (t<=0 || t>=1 || u<0 || u>1) return;
+      const rx=f.x+t*dx, ry=f.y+t*dy; d=Math.hypot(dx,dy);
+      cruces(f.mx,f.my,rx,ry,f.seg,lista); cruces(rx,ry,x,y,f.seg,lista);
+    }
+    const perfil = perfilDe(f.m);
+    BANDAS.forEach((B,bi)=>{
+      let L = B.L0 + 20*Math.log10(Math.max(d,0.25)); for (const k of lista) L += lossSeg(B,SEGS[k]);
+      if (f.seg>=0) L += B.refl;
+      AMP[bi][c+idx] = nivel(perfil.eirp[B.id] - L, perfil.piso[B.id]);
+    });
+  });
+}
+// Paso 2: por banda, 2 directas + los 5 rebotes con mas energia de cada modem en ranuras FIJAS (ondas continuas)
+const RANURAS = 12;
+function empaquetar(bi){
+  const A = AMP[bi], tot = new Float32Array(NF);
+  for (let c=0;c<NX*NY;c++) for (let f=2;f<NF;f++) tot[f]+=A[c*NF+f];
+  const elegidas = [0,1];
+  [0,1].forEach(mi=>{ FUENTES.map((f,k)=>[k,f]).filter(([k,f])=>k>=2 && f.m===mi)
+    .sort((p,q)=>tot[q[0]]-tot[p[0]]).slice(0,5).forEach(([k])=>elegidas.push(k)); });
+  while (elegidas.length<RANURAS) elegidas.push(-1);
+  const texs = [0,1,2].map(()=>new Uint8Array(NX*NY*4));
+  for (let c=0;c<NX*NY;c++) for (let r=0;r<RANURAS;r++){
+    const k=elegidas[r]; texs[r>>2][c*4+(r&3)] = k<0 ? 0 : Math.round(A[c*NF+k]*(k<2?1:0.5)*255);
+  }
+  return {texs, pos: elegidas.map(k=> k<0 ? new THREE.Vector3(1e4,1,1e4) : new THREE.Vector3(FUENTES[k].x, FUENTES[k].h, FUENTES[k].y))};
+}
+const U = {uT:{value:0}, uVel:{value:1}, uReal:{value:0}, uEst:{value: 0}};
+function materialBanda(B, capa){
+  return new THREE.ShaderMaterial({transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending,
+    uniforms:{t0:{value:null}, t1:{value:null}, t2:{value:null}, uT:U.uT, uVel:U.uVel, uReal:U.uReal, uEst:U.uEst,
+      uSrc:{value:Array.from({length:12},()=>new THREE.Vector3(1e4,1,1e4))},
+      uG:{value:new THREE.Vector4(GX0,GY0,GX1-GX0,GY1-GY0)}, uH:{value:capa}, uLam:{value:B.lam},
+      uCol:{value:new THREE.Vector3(...B.col)}, uOp:{value: (capa===1.0 ? 0.95 : 0.32) * 0.85}},
+    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`uniform sampler2D t0,t1,t2; uniform float uT,uVel,uReal,uEst,uH,uLam,uOp; uniform vec3 uSrc[12]; uniform vec3 uCol; uniform vec4 uG; varying vec2 vUv;
+      // patron vertical de antena omnidireccional (dona): pierde ganancia hacia el techo y el piso
+      float dona(vec3 v){ float c=length(v.xz)/max(length(v),1e-3); return sqrt(clamp(c*c*0.92+0.08,0.,1.)); }
+      // anillo de neon: linea fina en cada frente de onda (separacion = longitud de onda visual) + halo tenue
+      float onda(vec3 s, vec3 p, float a){
+        if (a<=0.004) return 0.;
+        vec3 v=p-s; float d=length(v);
+        float sep = mix(uLam*12.0, uLam, uReal);              // 1.5 m (2.4 GHz) / 0.65 m (5 GHz); real: 12.5 / 5.5 cm
+        float x = d - 1.6*uVel*uT;
+        float f = fract(x/sep), dd = min(f, 1.0-f)*sep;         // distancia al frente de onda mas cercano
+        float lw = mix(0.018, 0.006, uReal);
+        float linea = exp(-pow(dd/lw,2.0)) + 0.28*exp(-pow(dd/(lw*5.0),2.0));
+        float env = uEst>0.5 ? 1.0 : 0.35 + 0.65*exp(-pow((mod(-x,6.0)-1.2)/1.1,2.0));   // animado: rafagas
+        return a*dona(v)*env*linea*smoothstep(0.05,0.45,d);
+      }
+      void main(){ vec2 uv=vec2(vUv.x,1.0-vUv.y); vec3 P=vec3(uG.x+uv.x*uG.z, uH, uG.y+uv.y*uG.w);
+        vec4 a=texture2D(t0,uv), b=texture2D(t1,uv), c=texture2D(t2,uv);
+        float w = onda(uSrc[0],P,a.r)+onda(uSrc[1],P,a.g)+onda(uSrc[2],P,a.b)+onda(uSrc[3],P,a.a)
+                + onda(uSrc[4],P,b.r)+onda(uSrc[5],P,b.g)+onda(uSrc[6],P,b.b)+onda(uSrc[7],P,b.a)
+                + onda(uSrc[8],P,c.r)+onda(uSrc[9],P,c.g)+onda(uSrc[10],P,c.b)+onda(uSrc[11],P,c.a);
+        w = 1.0-exp(-1.4*w);
+        w *= uOp;
+        vec3 col = mix(uCol, vec3(1.0), clamp(w*0.6-0.2,0.,0.5));   // el centro de la linea tira a blanco, como neon
+        gl_FragColor = vec4(col*w, w); }`});
+}
+const capasWifi = BANDAS.map(B=>{
+  const grupo = new THREE.Group(); grupo.name = 'WiFi_'+B.nombre; grupo.visible=false; scene.add(grupo);
+  const mats = CAPAS.map(h=>{ const m=materialBanda(B,h);
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(GX1-GX0,GY1-GY0), m);
+    pl.rotation.x=-Math.PI/2; pl.position.set((GX0+GX1)/2,h,(GY0+GY1)/2); pl.renderOrder=10; grupo.add(pl); return m; });
+  return {grupo, mats};
+});
+const wleg = document.getElementById('wleg');
+wleg.innerHTML = modems.map((m,mi)=>{ const p=perfilDe(mi);
+    const marca=p.nombre.split(' · ')[0], lugar=m.name.replace(/^Modem\s*\d+\s*/i,'').replace(new RegExp(marca,'i'),'').trim();
+    return `<div><b>${p.nombre}</b> · ${lugar}</div><div>${p.detalle} · EIRP ${p.eirp['24']} dBm (2.4) / ${p.eirp['5']} dBm (5)</div><div id="carga${mi}">Calculando carga…</div>`; }).join('')
+  + `<div>muro de bloque 11 / 18 dB</div>
+  <div style="opacity:.7">Carga: laptops, celulares y PC de escritorio (todo por WiFi) que le quedan más cerca a cada módem; umbrales de referencia, no del fabricante</div>
+  <div id="cargaFuera"></div>
+  <div id="wmodo">Ondas en ráfagas y cámara lenta · se apagan al cruzar muros y rebotan en ellos · pasa el mouse para leer los dBm</div>
+  <div id="wst">${modems.length ? 'Calculando señal…' : 'No hay módems en la hoja de mobiliario'}</div>`;
+function tex8(arr, lin){ const t=new THREE.DataTexture(arr,NX,NY,THREE.RGBAFormat,THREE.UnsignedByteType);
+  t.minFilter=t.magFilter= lin? THREE.LinearFilter:THREE.NearestFilter; t.needsUpdate=true; return t; }
+if (modems.length){
+  let j=0;
+  (function paso(){ const fin=performance.now()+25;
+    while (j<NY && performance.now()<fin){ for (let i=0;i<NX;i++) celda(i,j); j++; }
+    const st=document.getElementById('wst');
+    if (j<NY){ st.textContent=`Calculando señal… ${Math.round(100*j/NY)}%`; setTimeout(paso,0); return; }
+    BANDAS.forEach((B,bi)=>{ const E=empaquetar(bi), T=E.texs.map(t=>tex8(t,true));
+      capasWifi[bi].mats.forEach(m=>{ m.uniforms.t0.value=T[0]; m.uniforms.t1.value=T[1]; m.uniforms.t2.value=T[2]; m.uniforms.uSrc.value=E.pos; }); });
+    capasWifi[0].grupo.visible=document.getElementById('c24').checked; capasWifi[1].grupo.visible=document.getElementById('c5').checked;
+    marcarZonas(); cargaRed();
+    st.textContent=`${modems.length} módem(s) · cortes a ${CAPAS.join(' / ')} m de altura`;
+  })();
+}
+
+// ---- icono WiFi flotante sobre cada modem (arcos de neon que miran a la camara)
+const iconos = [];
+modems.forEach((m,mi)=>{
+  const g = new THREE.Group(); g.position.set(m.cx, altoModem[mi]+0.45, m.cy);
+  const mt = new THREE.MeshBasicMaterial({color:0x7dd3fc, transparent:true, opacity:0.9, depthWrite:false});
+  [0.07,0.14,0.21].forEach(r=>{ const arco = new THREE.Mesh(new THREE.TorusGeometry(r,0.012,8,32,Math.PI/2), mt);
+    arco.rotation.z = Math.PI/4; g.add(arco); });
+  const punto = new THREE.Mesh(new THREE.SphereGeometry(0.022,16,12), mt); g.add(punto);
+  g.name='Icono_WiFi'; scene.add(g); iconos.push(g);
+});
+// ---- icono WiFi (mas chico, 2 arcos) sobre cada dispositivo cliente: distinto del icono del modem (recibe, no transmite)
+const WIFI_CLIENTE_3D = ['laptop','celular','cpu','tablet','impresora','camara'];
+M.furniture.filter(f=>WIFI_CLIENTE_3D.includes(f.t)).forEach(f=>{
+  const base = f.t==='cpu' ? 0.5 : f.t==='impresora' ? supportH(f.cx,f.cy)+0.95 : f.t==='camara' ? 2.65
+    : supportH(f.cx,f.cy) + (f.t==='laptop'?0.22:f.t==='tablet'?0.1:0.07);
+  const g = new THREE.Group(); g.position.set(f.cx, base, f.cy);
+  const mt = new THREE.MeshBasicMaterial({color:0xf97316, transparent:true, opacity:0.9, depthWrite:false});
+  [0.035,0.065].forEach(r=>{ const arco = new THREE.Mesh(new THREE.TorusGeometry(r,0.006,6,24,Math.PI/2), mt);
+    arco.rotation.z = Math.PI/4; g.add(arco); });
+  const punto = new THREE.Mesh(new THREE.SphereGeometry(0.012,12,8), mt); g.add(punto);
+  g.name='Icono_WiFi_cliente'; scene.add(g); iconos.push(g);
+});
+// ---- puerto de red de Alexander: cable corto hasta el repetidor Hikvision, y un enlace esquematico
+// (NO es la ruta fisica real del cable bajo piso/techo, que no conocemos) hasta el modem Huawei de origen
+(function enlacePuerto(){
+  const puerto = M.furniture.find(f=>f.t==='puerto'); if (!puerto) return;
+  const hikvision = modems.find(m=>/hikvision/i.test(m.name)); const huawei = modems.find(m=>!/hikvision/i.test(m.name));
+  const cableMat = mat(0x2a2e33);
+  if (hikvision){   // cable corto, real: del jack al repetidor, por la pared y el mueble
+    const p0 = new THREE.Vector3(puerto.cx, 0.30, puerto.cy), p1 = new THREE.Vector3(hikvision.cx, altoModem[modems.indexOf(hikvision)], hikvision.cy);
+    const medio = new THREE.Vector3(p0.x, p1.y+0.05, p0.z);
+    const curva = new THREE.CatmullRomCurve3([p0, medio, p1]);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(curva, 12, 0.006, 6, false), cableMat); scene.add(cable);
+  }
+  if (huawei){   // enlace esquematico (logico), punteado y tenue, a baja altura: solo indica el origen, no la ruta fisica
+    const p0 = new THREE.Vector3(puerto.cx, 0.02, puerto.cy), p1 = new THREE.Vector3(huawei.cx, 0.02, huawei.cy);
+    const pts = []; const N = 40; for (let k=0;k<=N;k++) pts.push(new THREE.Vector3().lerpVectors(p0,p1,k/N));
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const linea = new THREE.Line(geo, new THREE.LineDashedMaterial({color:0x38bdf8, dashSize:0.12, gapSize:0.08, transparent:true, opacity:0.45}));
+    linea.computeLineDistances(); linea.name='Enlace_logico_puerto'; scene.add(linea);
+    const d = document.createElement('div'); d.className='lbl'; d.style.opacity='.85';
+    d.innerHTML = 'Enlace por cable (esquemático)<small>viene del módem Huawei · no es la ruta física real</small>';
+    const o = new CSS2DObject(d); o.position.set((p0.x+p1.x)/2, 0.3, (p0.z+p1.z)/2); labels.add(o);
+  }
+})();
+// ---- zonas debiles / muertas: nivel combinado (mejor banda y 5 GHz) promediado por espacio
+function dbmModemCelda(mi,bi,c){ const B=BANDAS[bi], piso=perfilDe(mi).piso[B.id]; let mw=0;
+  for (let f=0; f<NF; f++){ if (FUENTES[f].m!==mi) continue; const a=AMP[bi][c*NF+f]; if (a>0) mw += Math.pow(10,(piso + a*(-30-piso))/10); }
+  return mw>0 ? 10*Math.log10(mw) : -100; }
+// cuantos laptops/celulares le quedan mas cerca (mejor señal) a cada modem; no cambia el alcance, solo lo cuenta
+function cargaRed(){
+  const dispositivos = M.furniture.filter(f=>['laptop','celular','cpu','tablet','camara','impresora'].includes(f.t));   // todo va por WiFi (confirmado); el monitor no es un cliente de red
+  const cuenta = modems.map(()=>({laptop:0, celular:0, cpu:0, tablet:0, camara:0, impresora:0})); let fuera = 0;
+  dispositivos.forEach(d=>{
+    const i=Math.min(NX-1,Math.max(0,Math.floor((d.cx-GX0)/CEL))), j=Math.min(NY-1,Math.max(0,Math.floor((d.cy-GY0)/CEL))), c=j*NX+i;
+    let mejor=-1, best=-1e9;
+    modems.forEach((m,mi)=>{ const v=Math.max(dbmModemCelda(mi,0,c), dbmModemCelda(mi,1,c)); if (v>best){ best=v; mejor=mi; } });
+    if (mejor<0 || best<-90){ fuera++; return; }
+    cuenta[mejor][d.t]++;
+  });
+  const regla = n => n<=10 ? {txt:'cómoda', col:'#16a34a'} : n<=20 ? {txt:'al límite en hora pico', col:'#d97706'} : {txt:'sobrecargado · conviene otro punto de acceso', col:'#dc2626'};
+  modems.forEach((m,mi)=>{
+    const c=cuenta[mi], tot=c.laptop+c.celular+c.cpu+c.tablet+c.camara+c.impresora, r=regla(tot), el=document.getElementById('carga'+mi);
+    if (el) el.innerHTML = `📶 Carga estimada: <b>${tot}</b> dispositivo(s) · ${c.laptop} laptop, ${c.celular} celular, ${c.cpu} PC de escritorio, ${c.tablet} tablet, ${c.camara} cámara, ${c.impresora} impresora · <b style="color:${r.col}">${r.txt}</b>`;
+  });
+  const elF=document.getElementById('cargaFuera');
+  if (elF) elF.textContent = fuera ? `${fuera} dispositivo(s) quedan fuera del alcance util de ambos módems.` : '';
+}
+function dbmCelda(bi,c){ const B=BANDAS[bi]; let mw=0;
+  for (let f=0; f<NF; f++){ const a=AMP[bi][c*NF+f]; if (a>0){ const piso=perfilDe(FUENTES[f].m).piso[B.id]; mw += Math.pow(10,(piso + a*(-30-piso))/10); } }
+  return mw>0 ? 10*Math.log10(mw) : -100; }
+const zonas = new THREE.Group(); zonas.name='Zonas'; scene.add(zonas);
+const zonaTex = new Uint8Array(NX*NY*4);
+function marcarZonas(){
+  for (let c=0;c<NX*NY;c++){ const d24=dbmCelda(0,c), d5=dbmCelda(1,c);
+    zonaTex[c*4]=Math.min(255,Math.max(0,(d24+100)*3)); zonaTex[c*4+1]=Math.min(255,Math.max(0,(d5+100)*3)); zonaTex[c*4+3]=255; }
+  zonaMat.uniforms.tZ.value = tex8(zonaTex,true);
+  for (const r of M.rooms){
+    if (/[0-9]$/.test(r.code) || r.code==='P') continue;
+    let s24=0, s5=0, n=0;
+    for (let j=Math.ceil((r.y0+0.15-GY0)/CEL); (GY0+j*CEL)<r.y1-0.15; j++)
+      for (let i=Math.ceil((r.x0+0.15-GX0)/CEL); (GX0+i*CEL)<r.x1-0.15; i++){ const c=j*NX+i; s24+=dbmCelda(0,c); s5+=dbmCelda(1,c); n++; }
+    if (!n) continue; s24/=n; s5/=n;
+    let txt=null;
+    if (s24<-82) txt='✕ Zona muerta';
+    else if (s5<-80 || s24<-72) txt='⚠ Zona débil'+(s24>=-72?' (5 GHz)':'');
+    if (!txt) continue;
+    const d=document.createElement('div'); d.className='lbl zona'; d.innerHTML=`${txt}<small>${r.name} · 2.4: ${s24.toFixed(0)} · 5: ${s5.toFixed(0)} dBm</small>`;
+    const o=new CSS2DObject(d); o.position.set((r.x0+r.x1)/2, 1.9, (r.y0+r.y1)/2); zonas.add(o);
+  }
+}
+// trazo naranja en zigzag donde la señal no alcanza (como en el boceto)
+const zonaMat = new THREE.ShaderMaterial({transparent:true, depthWrite:false, side:THREE.DoubleSide,
+  uniforms:{tZ:{value:null}, uG:{value:new THREE.Vector4(GX0,GY0,GX1-GX0,GY1-GY0)}},
+  vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader:`uniform sampler2D tZ; uniform vec4 uG; varying vec2 vUv;
+    void main(){ vec2 uv=vec2(vUv.x,1.0-vUv.y); vec2 P=uG.xy+uv*uG.zw; vec4 z=texture2D(tZ,uv);
+      float d24=z.r*255./3.-100., d5=z.g*255./3.-100.;
+      float malo = clamp(( -72.0 - d24)/10.0, 0., 1.) + 0.6*clamp(( -80.0 - d5)/8.0, 0., 1.);
+      if (malo<=0.02) discard;
+      float zz = abs(fract(P.x*2.2 + abs(fract(P.y*3.0)-0.5)*1.4) - 0.5);      // zigzag
+      float linea = exp(-pow(zz/0.05,2.0));
+      gl_FragColor = vec4(vec3(1.0,0.45,0.1)*linea, linea*clamp(malo,0.,1.)*0.8); }`});
+const zonaPlano = new THREE.Mesh(new THREE.PlaneGeometry(GX1-GX0,GY1-GY0), zonaMat);
+zonaPlano.rotation.x=-Math.PI/2; zonaPlano.position.set((GX0+GX1)/2,0.06,(GY0+GY1)/2); zonaPlano.renderOrder=9; zonas.add(zonaPlano);
+document.getElementById('c24').onchange = e => capasWifi[0].grupo.visible = e.target.checked;
+document.getElementById('c5').onchange  = e => capasWifi[1].grupo.visible = e.target.checked;
+document.getElementById('cre').onchange = e => U.uReal.value = e.target.checked ? 1 : 0;
+document.getElementById('vel').oninput  = e => U.uVel.value = +e.target.value;
+document.getElementById('bri').oninput = e => capasWifi.forEach(c=>c.mats.forEach(m=>{ m.uniforms.uOp.value = (m.uniforms.uH.value===1.0 ? 0.95 : 0.32)*0.85*(+e.target.value); }));
+function modoEstatico(on){
+  ESTATICO = on; U.uEst.value = on ? 1 : 0; if (on) U.uT.value = 0;
+  aplicarCapas();
+  document.getElementById('lvel').style.display = on ? 'none' : '';
+  document.getElementById('wmodo').textContent = on ? 'Ondas congeladas a 1 m de altura: el brillo es la fuerza de la señal · pasa el mouse para leer los dBm'
+    : 'Ondas en ráfagas y cámara lenta · se apagan al cruzar muros y rebotan en ellos · pasa el mouse para leer los dBm';
+}
+document.getElementById('best').onchange = e => modoEstatico(e.target.checked);
+// ---- calidad: Alta / Media / Baja, o Automatica (baja resolucion y capas WiFi para sostener 60 FPS)
+const NIVELES = {alta:{pr:PR_MAX, capas:4}, media:{pr:1, capas:2}, baja:{pr:0.7, capas:1}};
+document.getElementById('csom').onchange = e => { sun.castShadow = e.target.checked; renderer.shadowMap.needsUpdate = true; };
+let NCAPAS = 4;
+function aplicarCapas(){
+  const orden = [1.0, 1.6, 0.4, 2.2].slice(0, NCAPAS);
+  capasWifi.forEach(c=>c.grupo.children.forEach((pl,i)=>{ pl.visible = ESTATICO ? CAPAS[i]===1.0 : orden.includes(CAPAS[i]); }));
+}
+function fijarPR(p){ PR = Math.max(0.5, Math.min(PR_MAX, p)); renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); }
+function fijarCalidad(n){ const q=NIVELES[n]; fijarPR(q.pr); NCAPAS=q.capas; aplicarCapas(); }
+document.getElementById('qsel').onchange = e => fijarCalidad(e.target.value);
+// el ajuste automatico (bajar resolucion/capas solo con el FPS) se quito: llamaba renderer.setSize en bucle
+// y eso rompia el render al hacer zoom en equipos mas limitados. La calidad ahora solo cambia si el usuario
+// la elige a mano en el selector; medir() solo informa el FPS, no toca nada.
+const perf = {n:0, t0:performance.now()};
+function medir(){
+  perf.n++; const ahora = performance.now(), dt = ahora - perf.t0;
+  if (dt < 1000) return;
+  const fps = perf.n*1000/dt; perf.n = 0; perf.t0 = ahora;
+  const i = renderer.info.render;
+  document.getElementById('perf').textContent = `⚡ ${fps.toFixed(0)} FPS · ${i.calls} dibujos · ${(i.triangles/1000).toFixed(0)}k triángulos · resolución ${Math.round(PR/PR_MAX*100)}% · capas WiFi ${NCAPAS}${sun.castShadow?' · sombras':''}`;
+}
+// ---- lectura de señal al pasar el mouse (plano a 1 m)
+const tip = document.createElement('div'); tip.className='lbl'; tip.style.cssText+='position:absolute;z-index:6;display:none;text-align:left';
+document.body.appendChild(tip);
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), plano1m = new THREE.Plane(new THREE.Vector3(0,1,0), -1.0), punto = new THREE.Vector3();
+function dbmEn(bi, i, j){ const B=BANDAS[bi], c=(j*NX+i)*NF; let mw=0;
+  for (let f=0; f<NF; f++){ const a=AMP[bi][c+f]; if (a>0){ const piso=perfilDe(FUENTES[f].m).piso[B.id]; mw += Math.pow(10, (piso + a*(-30-piso))/10); } }
+  return mw>0 ? 10*Math.log10(mw) : null; }
+const calidad = d => d===null ? 'sin señal' : d>-50 ? 'excelente' : d>-60 ? 'muy buena' : d>-67 ? 'buena' : d>-75 ? 'aceptable' : 'débil';
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (!AMP[0] || !modems.length || !capasWifi[0].mats[0].uniforms.t0.value){ tip.style.display='none'; return; }
+  mouse.set(ev.clientX/innerWidth*2-1, -(ev.clientY/innerHeight)*2+1); ray.setFromCamera(mouse, camera);
+  if (!ray.ray.intersectPlane(plano1m, punto)){ tip.style.display='none'; return; }
+  const i=Math.floor((punto.x-GX0)/CEL), j=Math.floor((punto.z-GY0)/CEL);
+  if (i<0||j<0||i>=NX||j>=NY){ tip.style.display='none'; return; }
+  const mi=modems.reduce((b,_,k)=>Math.hypot(modems[k].cx-punto.x,modems[k].cy-punto.z)<Math.hypot(modems[b].cx-punto.x,modems[b].cy-punto.z)?k:b,0);
+  const m=modems[mi];
+  const lista=[]; cruces(m.cx,m.cy,punto.x,punto.z,-1,lista);
+  const muros=lista.filter(k=>SEGS[k].tipo==='muro').length, vanos=lista.length-muros;
+  const d24=dbmEn(0,i,j), d5=dbmEn(1,i,j), f=d=>d===null?'—':d.toFixed(0)+' dBm';
+  tip.innerHTML=`<b>Señal a 1 m de altura</b><small>2.4 GHz: ${f(d24)} · ${calidad(d24)}</small><small>5 GHz: ${f(d5)} · ${calidad(d5)}</small>`+
+    `<small>${Math.hypot(m.cx-punto.x,m.cy-punto.z).toFixed(1)} m al módem (${perfilDe(mi).nombre.split(" · ")[0]}) · ${muros} muro(s) y ${vanos} puerta(s) en el camino</small>`;
+  tip.style.display='block'; tip.style.left=(ev.clientX+14)+'px'; tip.style.top=(ev.clientY+14)+'px';
+});
+renderer.domElement.addEventListener('pointerleave', ()=> tip.style.display='none');
+
+document.getElementById('v3d').onclick = view3d;
+document.getElementById('vtop').onclick = viewTop;
+document.getElementById('vwalk').onclick = () => {
+  const b = M.rooms.find(r=>r.code==='B'); camera.position.set(b.x0+0.8, 1.6, (b.y0+b.y1)/2);
+  controls.target.set(b.x1+3, 1.3, (b.y0+b.y1)/2);
+};
+document.getElementById('cf').onchange = e => { furn.visible = e.target.checked; renderer.shadowMap.needsUpdate = true; };
+document.getElementById('cl').onchange = e => labels.children.forEach(o => o.visible = e.target.checked);
+document.getElementById('wh').oninput = e => {
+  const k = +e.target.value;
+  walls.children.forEach(m => { m.scale.y = k; m.position.y = (m.geometry.parameters.height*k)/2 + (m.userData.baseY? m.userData.baseY[0]*k : 0); });
+  renderer.shadowMap.needsUpdate = true;
+};
+document.getElementById('glb').onclick = () => {
+  new GLTFExporter().parse(building, res => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([res],{type:'model/gltf-binary'}));
+    a.download = 'oficina_coem.glb'; a.click();
+  }, console.error, {binary:true});
+};
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); lr.setSize(innerWidth, innerHeight);
+});
+const reloj = new THREE.Clock();
+// ---- personajes: cada usuario en su silla tecleando; Felix y Ahira se levantan, van a la Ricoh y vuelven a sentarse
+const personas = (()=>{
+  const MUJERES = /airam|mabel|ahira|maria/i;
+  const CAMISAS = [0x1e3a8a];   // azul oscuro parejo para todos (a pedido del usuario)
+  const PIELES = [0xc68642,0x8d5524,0xe0ac69,0xa0522d,0xd2a07a];
+  const vc = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.8});      // un solo material para todas las personas
+  const C = new THREE.Color();
+  const pz = (geo, col, x=0, y=0, z=0)=>{ geo.translate(x,y,z); const n=geo.attributes.position.count, a=new Float32Array(n*3); C.set(col);
+    for (let k=0;k<n;k++){ a[k*3]=C.r; a[k*3+1]=C.g; a[k*3+2]=C.b; } geo.setAttribute('color', new THREE.BufferAttribute(a,3));
+    for (const nm of Object.keys(geo.attributes)) if (!['position','normal','color'].includes(nm)) geo.deleteAttribute(nm); return geo; };
+  const malla = geos => new THREE.Mesh(mergeGeometries(geos.map(g=>g.index ? g.toNonIndexed() : g)), vc);
+  function crear(nombre, k){
+    const calvo = /luis suero/i.test(nombre);
+    const mujer = MUJERES.test(nombre), camisa = CAMISAS[k%CAMISAS.length], piel = calvo ? 0xf0cba3 : PIELES[k%PIELES.length];
+    const pantalon = mujer ? 0x334155 : 0x1f2937, pelo = 0x1b120c;
+    const g = new THREE.Group(); g.name = 'Persona_'+nombre;
+    const raiz = new THREE.Group(); g.add(raiz);                     // baja al sentarse
+    const cuerpo = [ pz(new THREE.CylinderGeometry(mujer?0.18:0.2, mujer?0.15:0.17, 0.58, 14), camisa, 0, 1.23, 0),
+      pz(new THREE.CylinderGeometry(0.05,0.05,0.08,10), piel, 0, 1.55, 0),
+      pz(new THREE.SphereGeometry(0.11,18,14), piel, 0, 1.66, 0) ];
+    if (!calvo) cuerpo.push(pz(new THREE.SphereGeometry(0.117,18,14,0,Math.PI*2,0,Math.PI*0.55), pelo, 0, 1.675, -0.005));
+    if (calvo){   // Luis Suero: ojos (uno guiñando), nariz y boca
+      const ojoCol = 0x1c1917, naCol = 0xd9a67a;
+      cuerpo.push(pz(new THREE.SphereGeometry(0.012,10,8), ojoCol, -0.045, 1.685, 0.103));          // ojo abierto
+      cuerpo.push(pz(new THREE.BoxGeometry(0.026,0.004,0.006), ojoCol, 0.045, 1.683, 0.103));       // ojo guiñando (cerrado)
+      cuerpo.push(pz(new THREE.SphereGeometry(0.012,10,8), naCol, 0, 1.655, 0.108));                // nariz
+      const sonrisa = new THREE.TorusGeometry(0.02,0.0035,8,16,Math.PI); sonrisa.rotateZ(Math.PI);   // arco ∪ (sonriendo)
+      cuerpo.push(pz(sonrisa, ojoCol, 0, 1.63, 0.103));                                              // boca
+    }
+    if (mujer){   // pelo largo y oscuro: cae por la espalda hasta los hombros
+      cuerpo.push(pz(new THREE.BoxGeometry(0.24,0.36,0.07), pelo, 0, 1.5, -0.1));
+      cuerpo.push(pz(new THREE.BoxGeometry(0.05,0.26,0.08), pelo, -0.105, 1.56, -0.02), pz(new THREE.BoxGeometry(0.05,0.26,0.08), pelo, 0.105, 1.56, -0.02));
+    }
+    raiz.add(malla(cuerpo));
+    const pierna = s=>{ const cad = new THREE.Group(); cad.position.set(s*0.09,0.92,0); raiz.add(cad);
+      cad.add(malla([pz(new THREE.CylinderGeometry(0.075,0.06,0.44,10), pantalon, 0,-0.22,0)]));
+      const rod = new THREE.Group(); rod.position.y=-0.44; cad.add(rod);
+      rod.add(malla([pz(new THREE.CylinderGeometry(0.058,0.05,0.44,10), pantalon, 0,-0.22,0), pz(new THREE.BoxGeometry(0.1,0.06,0.24), 0x111111, 0,-0.45,0.05)]));
+      return {cad, rod}; };
+    const brazo = s=>{ const hom = new THREE.Group(); hom.position.set(s*(mujer?0.21:0.235),1.47,0); raiz.add(hom);
+      hom.add(malla([pz(new THREE.CylinderGeometry(0.05,0.045,0.3,10), camisa, 0,-0.15,0)]));
+      const codo = new THREE.Group(); codo.position.y=-0.3; hom.add(codo);
+      codo.add(malla([pz(new THREE.CylinderGeometry(0.043,0.038,0.27,10), piel, 0,-0.135,0), pz(new THREE.SphereGeometry(0.045,10,8), piel, 0,-0.29,0)]));
+      return {hom, codo}; };
+    const L = {raiz, pi:pierna(-1), pd:pierna(1), bi:brazo(-1), bd:brazo(1), fase:k*1.7};
+    scene.add(g); return {g, L};
+  }
+  // postura: s = 0 de pie, 1 sentado; paso = balanceo al caminar; tec = tecleando
+  function postura(L, s, paso, tec, t){
+    L.raiz.position.y = -0.42*s;
+    for (const [p,sg] of [[L.pi,1],[L.pd,-1]]){ p.cad.rotation.x = -Math.PI/2*s + sg*paso; p.rod.rotation.x = Math.PI/2*s + Math.max(0,-sg*paso)*0.6; }
+    for (const [b,sg] of [[L.bi,-1],[L.bd,1]]){
+      const tecla = tec ? Math.sin(t*15 + L.fase + (sg>0?1.3:0))*0.07 : 0;
+      b.hom.rotation.x = s*(-0.35) + (1-s)*(sg*paso*0.8);
+      b.codo.rotation.x = s*(-1.22 + tecla) + (1-s)*(-0.15);
+    }
+  }
+  // silla de cada puesto = la silla mas cercana a su placa azul
+  const sillas = M.furniture.filter(f=>f.t==='silla');
+  const lista = [];
+  M.furniture.filter(f=>f.t==='puesto').forEach((p,k)=>{
+    const nombre = p.name.replace(/^Puesto\s+\d+\s*/,'');
+    const si = sillas.reduce((a,b)=>Math.hypot(b.cx-p.cx,b.cy-p.cy)<Math.hypot(a.cx-p.cx,a.cy-p.cy)?b:a);
+    const r = -si.rot*Math.PI/180, fw = new THREE.Vector3(Math.sin(r),0,Math.cos(r));   // frente de la silla (hacia la mesa)
+    const asiento = new THREE.Vector3(si.cx,0,si.cy).addScaledVector(fw, 0.03);
+    lista.push(Object.assign({nombre, asiento, r, fw}, crear(nombre,k)));
+  });
+  // rutas a la Ricoh (pulgadas del plano, ancladas a la Ricoh)
+  const ricoh = M.furniture.find(f=>/ricoh/i.test(f.name));
+  const IN = 0.0254, ox = ricoh ? 165.48*IN - ricoh.cx : 0, oy = ricoh ? 309.44*IN - ricoh.cy : 0;
+  const P = (x,y)=>new THREE.Vector3(x*IN-ox, 0, y*IN-oy);
+  const RUTAS = { felix: [[174.6,363],[240,350],[275,338],[275,314],[240,315],[192,315.5]],     // recepcion -> puerta de cristal -> Ricoh
+                  ahira: [[190.6,133.7],[181,142],[181,288],[193,301]] };                        // pasillo oeste (~49 cm junto al mueble del modem) -> Ricoh
+  const VEL = 1.2, SENT = 5, LEV = 1.4, ESP = 5;
+  const andantes = [];
+  for (const p of lista){
+    const clave = /felix/i.test(p.nombre) ? 'felix' : /ahira/i.test(p.nombre) ? 'ahira' : null;
+    if (!clave || !ricoh) continue;
+    const ruta = RUTAS[clave].map(([x,y])=>P(x,y)), lon=[]; let tot=0;
+    for (let i=1;i<ruta.length;i++){ const l=ruta[i].distanceTo(ruta[i-1]); lon.push(l); tot+=l; }
+    const TC = tot/VEL;
+    andantes.push(Object.assign(p, {ruta, lon, tot, TC, ciclo: SENT+LEV+TC+ESP+TC+LEV, desfase: clave==='ahira' ? 9 : 0}));
+  }
+  function en(a, d){ d=Math.max(0,Math.min(a.tot,d)); for (let i=0;i<a.lon.length;i++){ if (d<=a.lon[i]) return [a.ruta[i].clone().lerp(a.ruta[i+1], d/a.lon[i]), i]; d-=a.lon[i]; } return [a.ruta[a.ruta.length-1].clone(), a.lon.length-1]; }
+  const tmp = new THREE.Vector3();
+  // Maria (cocina): estufa -> fregadero -> estufa, 5 s en cada lugar
+  const maria = Object.assign({nombre:'Maria'}, crear('Maria', 7));
+  const est = P(20,178), fre = P(56,178), VM = 0.9, TM = est.distanceTo(fre)/VM, CM = 2*(5+TM);
+  // Mabel Reyes: la HP esta a su lado; cada rato gira la silla y la alcanza sin levantarse
+  const mabel = lista.find(p=>/mabel reyes/i.test(p.nombre));
+  return function(t){
+    vivos.forEach(f=>f(t));
+    { const c = t % CM; let pos, rot = Math.PI, paso = 0, cocina = false, lava = false;      // mira al norte (al mostrador)
+      if (c < 5){ pos = est; cocina = true; }
+      else if (c < 5+TM){ pos = est.clone().lerp(fre, (c-5)/TM); rot = Math.PI/2; paso = Math.sin(t*6)*0.45; }
+      else if (c < 10+TM){ pos = fre; lava = true; }
+      else { pos = fre.clone().lerp(est, (c-10-TM)/TM); rot = -Math.PI/2; paso = Math.sin(t*6)*0.45; }
+      maria.g.position.copy(pos); maria.g.position.y = paso ? Math.abs(Math.sin(t*6))*0.02 : 0; maria.g.rotation.y = rot;
+      postura(maria.L, 0, paso, false, t);
+      if (cocina){ maria.L.bd.hom.rotation.x = -0.9; maria.L.bd.hom.rotation.z = Math.sin(t*4)*0.25; maria.L.bd.codo.rotation.x = -0.6; }   // revuelve la olla
+      else maria.L.bd.hom.rotation.z = 0;
+      if (lava){ for (const [b,sg] of [[maria.L.bi,0],[maria.L.bd,1.6]]){ b.hom.rotation.x = -0.7 + Math.sin(t*7+sg)*0.12; b.codo.rotation.x = -0.9 + Math.sin(t*9+sg)*0.15; } }
+      if (window.__hornilla) window.__hornilla.emissiveIntensity = cocina ? 0.9 + 0.1*Math.sin(t*13) : 0.25;
+    }
+    for (const p of lista){
+      if (p === mabel){                    // 6 s teclea; 1 s gira; 4 s toma la hoja de la HP; 1 s vuelve
+        const c = t % 12, u = c < 6 ? 0 : c < 7 ? c-6 : c < 11 ? 1 : 12-c;
+        p.g.position.copy(p.asiento); p.g.rotation.y = p.r - 0.75*u; postura(p.L, 1, 0, u===0, t);
+        if (u > 0){ p.L.bd.hom.rotation.x = -0.35 - 0.95*u; p.L.bd.codo.rotation.x = -1.22*(1-u) - 0.1*u; }
+        continue;
+      }
+      if (!andantes.includes(p)){ p.g.position.copy(p.asiento); p.g.rotation.y = p.r; postura(p.L, 1, 0, true, t); continue; }
+      const c = (t + p.desfase) % p.ciclo; let s=1, paso=0, tec=false, pos, rot = p.r;
+      const t1=SENT, t2=t1+LEV, t3=t2+p.TC, t4=t3+ESP, t5=t4+p.TC;
+      if (c < t1){ pos = p.asiento; tec = true; }                                                     // sentado tecleando
+      else if (c < t2){ const u=(c-t1)/LEV; s = 1-u; pos = tmp.copy(p.asiento).lerp(p.ruta[0], u); }  // se levanta
+      else if (c < t5){ const ida = c < t3, esp = c >= t3 && c < t4;
+        const d = ida ? (c-t2)*VEL : esp ? p.tot : p.tot-(c-t4)*VEL; const [q,i] = en(p, d); pos = q; s = 0;
+        if (esp) rot = -Math.PI/2;                                                                      // de frente a la Ricoh (al oeste)
+        else { const dir = ida ? p.ruta[i+1].clone().sub(p.ruta[i]) : p.ruta[i].clone().sub(p.ruta[i+1]); rot = Math.atan2(dir.x, dir.z); paso = Math.sin(t*VEL*5.2)*0.5; } }
+      else { const u=(c-t5)/LEV; s = u; pos = tmp.copy(p.ruta[0]).lerp(p.asiento, u); }             // se vuelve a sentar
+      p.g.position.copy(pos); p.g.position.y = paso ? Math.abs(Math.sin(t*VEL*5.2))*0.02 : 0; p.g.rotation.y = rot;
+      postura(p.L, s, paso, tec, t);
+    }
+  };
+})();
+const gPersonas = scene.children.filter(o=>o.name && o.name.startsWith('Persona_'));
+const vivosSueltos = () => vivos.forEach(f=>f(reloj.getElapsedTime()));
+document.getElementById('cnpc').onchange = e => gPersonas.forEach(g=>g.visible = e.target.checked);
+(function loop(){ requestAnimationFrame(loop); const tt=reloj.getElapsedTime(); if (!ESTATICO) U.uT.value=tt;
+  if (document.getElementById('cnpc').checked) personas(tt); else vivosSueltos();
+  iconos.forEach(g=>{ g.quaternion.copy(camera.quaternion); g.scale.setScalar(1+0.06*Math.sin(tt*3)); });
+  leds.forEach((l,k)=>l.visible = k%3===1 ? Math.sin(tt*9+k)>0 : true);
+  controls.update();
+  // resguardo silencioso DESPUES de controls.update() (no es un limite de zoom): el zoom acumulado de la
+  // rueda se aplica adentro de update(), asi que revisar antes no sirve de nada, update() lo vuelve a romper.
+  // Si la camara queda pegada al punto donde mira (mas cerca que el 'near'), ahi no hay nada que dibujar y
+  // la pantalla se ve en blanco sin forma de recuperarse con la rueda. Esto la separa sola antes de pintar
+  // el cuadro, sin avisar ni tocar el zoom en ningun otro caso.
+  { const dT = camera.position.distanceTo(controls.target);
+    const muyCerca = !isFinite(dT) || dT < camera.near*2, muyLejos = dT > camera.far*0.92;
+    if (muyCerca || muyLejos){
+      const dir = camera.position.clone().sub(controls.target);
+      if (!isFinite(dir.length()) || dir.lengthSq() < 1e-9) dir.set(0,1,0.6);
+      camera.position.copy(controls.target).addScaledVector(dir.normalize(), muyCerca ? camera.near*4 : camera.far*0.85);
+      camera.updateMatrixWorld(true);
+    } }
+  renderer.render(scene,camera); lr.render(scene,camera); medir(); })();
+</script>
+</body>
+</html>
